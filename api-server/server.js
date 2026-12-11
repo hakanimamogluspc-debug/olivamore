@@ -1533,13 +1533,32 @@ async function kanalTur() {
 setInterval(() => { kanalTur(); }, 10 * 60 * 1000);
 setTimeout(() => { kanalTur(); }, 20 * 1000);
 
-/* ---------- Paraşüt e-Arşiv fatura (anahtarlar girilince aktifleşir) ----------
-   env.json → parasutClientId, parasutClientSecret, parasutKullanici, parasutSifre, parasutFirmaId
-   Sipariş "hazırlanıyor" durumuna geçince satış faturası oluşturulur ve e-Arşiv'e resmileştirme gönderilir. */
-function parasutAktif() {
-  const env = oku('env.json', {});
-  return !!(env.parasutClientId && env.parasutClientSecret && env.parasutKullanici && env.parasutSifre && env.parasutFirmaId);
+/* ---------- Paraşüt e-Arşiv fatura — DevHub istemcisi (OAuth2 Authorization Code + PKCE) ----------
+   env.json → parasutClientId, parasutClientSecret, parasutFirmaId, (isteğe bağlı) parasutRedirect (varsayılan https://olivamore.com)
+   Bağlantı bir kez panelden kurulur: Fatura → "Paraşüt'e bağlan" → Paraşüt girişi + onay → kalıcı (offline) refresh token
+   /var/www/olivamore-data/parasut-baglanti.json'a yazılır. Erişim jetonu gerektikçe id.parasut.com'dan yenilenir.
+   Refresh token 30 gün kullanılmazsa geçersiz olur → günlük kontrol 20 günü geçince kendiliğinden yeniler. */
+const PARASUT_ID_HOST = 'id.parasut.com', PARASUT_ID_YOL = '/realms/parasut/protocol/openid-connect';
+function parasutBaglanti() { return oku('parasut-baglanti.json', {}); }
+function parasutAnahtarVar() { const env = oku('env.json', {}); return !!(env.parasutClientId && env.parasutClientSecret && env.parasutFirmaId); }
+function parasutAktif() { return parasutAnahtarVar() && !!parasutBaglanti().refresh; }
+function parasutRedirect() { return String(oku('env.json', {}).parasutRedirect || 'https://olivamore.com').replace(/\/+$/, ''); }
+function parasutIdIstek(form) {
+  return new Promise((cozul, hataVer) => {
+    const env = oku('env.json', {});
+    const g = new URLSearchParams(Object.assign({ client_id: env.parasutClientId, client_secret: env.parasutClientSecret }, form)).toString();
+    const istek = require('https').request({ hostname: PARASUT_ID_HOST, path: PARASUT_ID_YOL + '/token', method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'Content-Length': Buffer.byteLength(g) } }, r => {
+      let p = ''; r.on('data', d => { p += d; });
+      r.on('end', () => { let v = {}; try { v = JSON.parse(p); } catch (e) { v = { error: 'yanit_okunamadi', error_description: p.slice(0, 120) }; } v._durum = r.statusCode; cozul(v); });
+    });
+    istek.on('error', hataVer);
+    istek.setTimeout(20000, () => istek.destroy(new Error('Paraşüt kimlik sunucusu zaman aşımı')));
+    istek.end(g);
+  });
 }
+const parasutBekleyen = new Map(); // state → { verifier, t }
+const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 let parasutJeton = { token: '', bitis: 0 };
 function parasutHttp(yontem, yolP, govdeObj, token) {
   return new Promise((cozul, hataVer) => {
@@ -1565,33 +1584,30 @@ function parasutHttp(yontem, yolP, govdeObj, token) {
     istek.end();
   });
 }
-async function parasutTokenAl() {
-  if (parasutJeton.token && Date.now() < parasutJeton.bitis) return parasutJeton.token;
-  const env = oku('env.json', {});
-  // OAuth ucu: kimlik HTTP Basic başlığında, gövde form-encoded (client_secret_basic)
-  const govdeStr = new URLSearchParams({
-    grant_type: 'password',
-    username: env.parasutKullanici,
-    password: env.parasutSifre
-  }).toString();
-  const basicAuth = 'Basic ' + Buffer.from(env.parasutClientId + ':' + env.parasutClientSecret).toString('base64');
-  const v = await new Promise((cozul, hataVer) => {
-    const istek = require('https').request({
-      hostname: 'api.parasut.com', path: '/oauth/token', method: 'POST',
-      headers: { 'Authorization': basicAuth, 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'Content-Length': Buffer.byteLength(govdeStr) }
-    }, r => {
-      let p = '';
-      r.on('data', d => { p += d; });
-      r.on('end', () => { try { cozul(JSON.parse(p)); } catch (e) { hataVer(new Error('Paraşüt token yanıtı okunamadı')); } });
-    });
-    istek.on('error', hataVer);
-    istek.setTimeout(20000, () => { istek.destroy(new Error('Paraşüt zaman aşımı')); });
-    istek.end(govdeStr);
-  });
-  if (!v.access_token) throw new Error('Paraşüt oturumu açılamadı: ' + (v.error_description || v.error || 'bilinmeyen'));
-  parasutJeton = { token: v.access_token, bitis: Date.now() + ((v.expires_in || 7200) - 120) * 1000 };
-  return parasutJeton.token;
+let parasutYenilemeSurer = null;
+async function parasutTokenAl(zorla) {
+  if (!zorla && parasutJeton.token && Date.now() < parasutJeton.bitis) return parasutJeton.token;
+  if (parasutYenilemeSurer) return parasutYenilemeSurer; // aynı anda iki yenileme refresh token'ı bozmasın
+  parasutYenilemeSurer = (async () => {
+    const b = parasutBaglanti();
+    if (!b.refresh) throw new Error('Paraşüt bağlantısı kurulmamış. Panel → Fatura → "Paraşüt\'e bağlan" ile bir kez bağlayın.');
+    const v = await parasutIdIstek({ grant_type: 'refresh_token', refresh_token: b.refresh });
+    if (!v.access_token) {
+      if (v.error === 'invalid_grant') { b.refresh = ''; b.hata = 'Bağlantı süresi doldu ya da iptal edildi (' + (v.error_description || '') + ')'; b.hataTarih = new Date().toISOString(); yaz('parasut-baglanti.json', b); }
+      throw new Error('Paraşüt oturumu açılamadı: ' + (v.error_description || v.error || 'bilinmeyen') + (v.error === 'invalid_grant' ? ' — panelden yeniden bağlanın.' : ''));
+    }
+    b.refresh = v.refresh_token || b.refresh; b.sonYenileme = new Date().toISOString(); delete b.hata; delete b.hataTarih;
+    yaz('parasut-baglanti.json', b);
+    parasutJeton = { token: v.access_token, bitis: Date.now() + Math.max(30, (v.expires_in || 300) - 30) * 1000 };
+    return parasutJeton.token;
+  })();
+  try { return await parasutYenilemeSurer; } finally { parasutYenilemeSurer = null; }
 }
+// Refresh token 30 gün kullanılmazsa düşer: 20 günü geçen bağlantıyı günde bir kez kendiliğinden yenile
+setInterval(() => {
+  const b = parasutBaglanti();
+  if (b.refresh && parasutAnahtarVar() && Date.now() - Date.parse(b.sonYenileme || 0) > 20 * 86400000) parasutTokenAl(true).catch(e => console.error('[parasut]', e.message));
+}, 24 * 3600 * 1000);
 async function parasutFaturaKes(s, secenek) {
   secenek = secenek || {};
   const env = oku('env.json', {});
@@ -2297,6 +2313,31 @@ const sunucu = http.createServer(async (req, res) => {
       yaz('mesajlar.json', liste.slice(0, 2000));
       epostaBildir('Yeni iletişim mesajı: ' + temiz(g.konu, 200), temiz(g.ad, 120) + ' <' + g.eposta + '>\n\n' + temiz(g.mesaj, 4000));
       return json(res, 200, { tamam: true });
+    }
+
+    /* ---- Paraşüt bağlantısı: dönüş (Paraşüt → https://olivamore.com/?code&state → site.js buraya iletir) ---- */
+    if (req.method === 'GET' && yol === '/api/parasut-donus') {
+      const u = new URL(req.url, 'http://x');
+      const state = String(u.searchParams.get('state') || ''), code = String(u.searchParams.get('code') || '');
+      const git = h => { res.writeHead(302, { Location: '/panel#fatura-parasut=' + h }); res.end(); };
+      const bek = parasutBekleyen.get(state); parasutBekleyen.delete(state);
+      if (u.searchParams.get('error')) return git('iptal');
+      if (!bek || Date.now() - bek.t > 15 * 60000 || !code) return git('gecersiz');
+      try {
+        const v = await parasutIdIstek({ grant_type: 'authorization_code', code: code, redirect_uri: parasutRedirect(), code_verifier: bek.verifier });
+        if (!v.access_token || !v.refresh_token) { console.error('[parasut-baglan]', v._durum, v.error, v.error_description); return git('hata-' + encodeURIComponent(String(v.error || 'token').slice(0, 40))); }
+        yaz('parasut-baglanti.json', { refresh: v.refresh_token, baglanti: new Date().toISOString(), sonYenileme: new Date().toISOString(), kapsam: v.scope || '' });
+        parasutJeton = { token: v.access_token, bitis: Date.now() + Math.max(30, (v.expires_in || 300) - 30) * 1000 };
+        // Yetki kontrolü: kullanıcının bu firmada "Uygulama Entegrasyonları" yetkisi var mı
+        try {
+          const firma = String(oku('env.json', {}).parasutFirmaId || '');
+          const ben = await parasutHttp('GET', '/v4/me?include=user_roles', null, v.access_token);
+          const roller = (ben.included || []).filter(x => x.type === 'user_roles');
+          const rol = roller.find(x => String((x.relationships && x.relationships.company && x.relationships.company.data && x.relationships.company.data.id) || x.attributes.company_id || '') === firma) || null;
+          if (rol && rol.attributes && rol.attributes.third_party_api_access === false) return git('yetki-yok');
+        } catch (e) { console.error('[parasut-me]', e.message); }
+        return git('ok');
+      } catch (e) { console.error('[parasut-baglan]', e.message); return git('hata-baglanti'); }
     }
 
     /* ---- abonelik başlat: ilk teslimat ödemesiyle anında aktifleşir ---- */
@@ -3274,6 +3315,22 @@ const sunucu = http.createServer(async (req, res) => {
       const sonuc = Object.values(kayitlar).sort((a, b) => (b.siparis - a.siparis) || String(b.tarih).localeCompare(String(a.tarih))).slice(0, 8);
       return json(res, 200, sonuc);
     }
+    /* Paraşüt bağlantısı: başlat (panelden ?jeton= ile açılır) ve durum */
+    if (req.method === 'GET' && yol === '/api/admin/parasut-baglan') {
+      const env = oku('env.json', {});
+      if (!parasutAnahtarVar()) { res.writeHead(302, { Location: '/panel#fatura-parasut=anahtar-yok' }); return res.end(); }
+      const verifier = b64url(crypto.randomBytes(48)), state = 'psut' + crypto.randomBytes(12).toString('hex');
+      parasutBekleyen.forEach((v, k) => { if (Date.now() - v.t > 15 * 60000) parasutBekleyen.delete(k); });
+      parasutBekleyen.set(state, { verifier: verifier, t: Date.now() });
+      const q = new URLSearchParams({ client_id: env.parasutClientId, redirect_uri: parasutRedirect(), response_type: 'code', scope: 'openid offline_access',
+        state: state, code_challenge: b64url(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', kc_idp_hint: 'parasut' });
+      res.writeHead(302, { Location: 'https://' + PARASUT_ID_HOST + PARASUT_ID_YOL + '/auth?' + q.toString().replace(/\+/g, '%20') });
+      return res.end();
+    }
+    if (req.method === 'GET' && yol === '/api/admin/parasut-durum') {
+      const b = parasutBaglanti();
+      return json(res, 200, { anahtar: parasutAnahtarVar(), bagli: !!b.refresh, baglanti: b.baglanti || '', sonYenileme: b.sonYenileme || '', hata: b.hata || '', redirect: parasutRedirect() });
+    }
     /* Kampanya performansı: siparişlerden (iptal/başarısız hariç) */
     if (req.method === 'GET' && yol === '/api/admin/kampanya-istatistik') {
       const ist = {};
@@ -3736,7 +3793,7 @@ const sunucu = http.createServer(async (req, res) => {
     /* ---- Fatura: manuel Paraşüt kesimi / tekrar deneme ---- */
     // Panelden: Paraşüt'te TASLAK fatura (resmileştirmeden) — eski site siparişleri ve faturası unutulmuş siparişler için
     if (req.method === 'POST' && yol === '/api/admin/taslak-fatura') {
-      if (!parasutAktif()) return json(res, 400, { hata: 'Paraşüt anahtarları env.json\'da tanımlı değil.' });
+      if (!parasutAktif()) return json(res, 400, { hata: 'Paraşüt bağlı değil: Panel → Fatura → "Paraşüt\'e bağlan" ile bağlayın.' });
       const g = await govde(req, 1);
       const liste = oku('siparisler.json', []);
       const s = liste.find(x => x.no === g.no);
@@ -3755,7 +3812,7 @@ const sunucu = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST' && yol === '/api/admin/fatura-kes') {
-      if (!parasutAktif()) return json(res, 400, { hata: 'Paraşüt anahtarları env.json\'da tanımlı değil.' });
+      if (!parasutAktif()) return json(res, 400, { hata: 'Paraşüt bağlı değil: Panel → Fatura → "Paraşüt\'e bağlan" ile bağlayın.' });
       const g = await govde(req, 1);
       const liste = oku('siparisler.json', []);
       const s = liste.find(x => x.no === g.no);

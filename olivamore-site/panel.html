@@ -829,6 +829,10 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     <!-- ============ FATURA ============ -->
     <section class="view" id="view-invoices">
       <div class="note"><b>Fatura:</b> Hazırlanan/kargolanan siparişlerden henüz faturalanmamış olanlar burada listelenir. Şimdilik kesim manuel (Mikro Jump); Paraşüt bağlanınca "hazırlanıyor" durumuna geçen sipariş için e-Arşiv fatura otomatik kesilecek.</div>
+      <div class="panel" id="parasut-kutu" style="margin:12px 0;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:240px;"><b>Paraşüt bağlantısı</b><div id="parasut-durum" style="font-size:.86rem;color:var(--soft);margin-top:4px;">Kontrol ediliyor…</div></div>
+        <button type="button" class="btn btn-gold btn-sm" id="parasut-baglan">Paraşüt'e bağlan</button>
+      </div>
       <div class="stats" id="fat-stats"></div>
       <div class="sg-bar" role="tablist" style="grid-template-columns:repeat(2,1fr);">
         <button type="button" class="sg-tab aktif" data-sg="bekleyen"><b>Faturalanacaklar</b><span>Fatura kesilmeyi bekleyen siparişler</span></button>
@@ -4252,6 +4256,33 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
 
   /* ================== FATURA MODÜLÜ ================== */
   function paraTL(v) { return '₺' + (Number(v) || 0).toLocaleString('tr-TR'); }
+  /* Paraşüt bağlantısı (DevHub OAuth): durum + bağlan düğmesi + dönüş mesajı */
+  function parasutDurum() {
+    var el = document.getElementById('parasut-durum'), btn = document.getElementById('parasut-baglan'); if (!el) return;
+    fetch('/api/admin/parasut-durum').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.anahtar) { el.innerHTML = '⚠ Client ID / Secret sunucuda tanımlı değil.'; btn.style.display = 'none'; return; }
+      if (d.bagli) { el.innerHTML = '<span style="color:#2f7a4a;">✓ Bağlı</span> · bağlantı ' + new Date(d.baglanti).toLocaleDateString('tr-TR') + ' · son yenileme ' + new Date(d.sonYenileme).toLocaleString('tr-TR'); btn.textContent = 'Yeniden bağlan'; btn.className = 'btn btn-ghost btn-sm'; }
+      else { el.innerHTML = (d.hata ? '<span style="color:#b04a3a;">⚠ ' + esc(d.hata) + '</span><br>' : '') + 'Bağlı değil. Fatura taslakları için bir kez bağlanın; Paraşüt giriş ekranı açılır, izin verince buraya dönersiniz.'; btn.textContent = "Paraşüt'e bağlan"; btn.className = 'btn btn-gold btn-sm'; }
+    }).catch(function () { el.textContent = 'Durum alınamadı.'; });
+  }
+  (function () {
+    var btn = document.getElementById('parasut-baglan');
+    if (btn) btn.addEventListener('click', function () { location.href = '/api/admin/parasut-baglan?jeton=' + encodeURIComponent(localStorage.getItem('om-admin-jeton') || ''); });
+    var m = location.hash.match(/fatura-parasut=([\w%-]+)/);
+    if (m) {
+      var k = decodeURIComponent(m[1]), msj = {
+        'ok': '✓ Paraşüt bağlandı. Fatura taslakları artık oluşturulabilir.',
+        'yetki-yok': "Bağlandı, ancak bu Paraşüt kullanıcısının firmada \"Uygulama Entegrasyonları\" yetkisi yok. Paraşüt → Ayarlar → Kullanıcılar → (kullanıcı) → Düzenle → Uygulama Entegrasyonları: Yetki Var yapın.",
+        'iptal': 'Paraşüt izni verilmedi; bağlantı kurulmadı.',
+        'gecersiz': 'Bağlantı isteğinin süresi doldu; "Paraşüt\'e bağlan"a tekrar basın.',
+        'anahtar-yok': 'Client ID / Secret sunucuda tanımlı değil.'
+      }[k] || ('Paraşüt bağlantısı kurulamadı (' + k + ').');
+      setTimeout(function () { alert(msj); var a = document.querySelector('#nav a[data-view="invoices"]'); if (a) a.click(); }, 400);
+      history.replaceState(null, '', location.pathname);
+    }
+    var fa = document.querySelector('#nav a[data-view="invoices"]'); if (fa) fa.addEventListener('click', parasutDurum);
+    parasutDurum();
+  })();
   window.fatYukle = function () {
     fetch('/api/admin/siparisler').then(function (r) { return r.json(); }).then(function (liste) {
       liste = Array.isArray(liste) ? liste : [];

@@ -1,6 +1,8 @@
 /* ---------- Web analizi (birinci taraf; çerez yok, IP saklanmaz) ----------
    Ziyaretçi: tarayıcıda rastgele anonim kimlik. Oturum: 30 dk hareketsizlikte yenilenir.
    Olaylar: sayfa, urun_gor, sepete_ekle, odeme_basla, odeme_adim2, satin_al → /api/olay */
+/* Paraşüt bağlantı dönüşü: Paraşüt yalnız kayıtlı adrese (https://olivamore.com) döner → kodu sunucuya ilet */
+(function () { try { var q = new URLSearchParams(location.search); if (/^psut[0-9a-f]+$/.test(q.get('state') || '') && (q.get('code') || q.get('error'))) location.replace('/api/parasut-donus' + location.search); } catch (e) { } })();
 /* Sunum / ekran görüntüsü modu (?sunum=1|menu|ara|sepet): çerez çubuğu ve açılır pencere gösterilmez,
    istenen durum (açık menü, arama sonuçları, örnek sepet) hazırlanır. Reklam videosu ekran görüntüleri için. */
 window.OM_SUNUM = (function () { try { return new URLSearchParams(location.search).get('sunum') || ''; } catch (e) { return ''; } })();
