@@ -67,6 +67,7 @@
         <div class="product-proof-line" id="dp-hasat" style="display:none;margin:-4px 0 14px;"></div>
         <p class="sub" id="dp-not" style="color:var(--ink-soft);line-height:1.7;margin-bottom:20px;"></p>
         <div style="margin-bottom:20px;"><span class="price" id="fiyat-tek" style="font-size:1.6rem;font-weight:700;"></span> <small id="dp-birim" style="color:var(--ink-soft);"></small></div>
+        <div class="pdp-kargo-satir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17.5" cy="17.5" r="1.6"/></svg><span class="om-kargo-metin">1.500 TL üzeri kargo ücretsiz</span></div>
         <div class="pdp-kampanya" id="dp-kampanya" style="display:none;"></div>
         <button class="btn btn-dark" style="width:100%;" id="sepet-btn" data-add>Sepete Ekle</button>
         <span class="dp-yakinda" id="dp-yakinda" style="display:none;width:100%;text-align:center;">Fiyat yakında — çok yakında satışta</span>
@@ -79,7 +80,7 @@
         <div class="acc" style="margin-top:26px;">
           <div class="acc-item">
             <button class="acc-head">Kargo &amp; iade <span class="pm">+</span></button>
-            <div class="acc-body"><p><span class="om-kargo-metin">2.500 TL üzerindeki siparişlerde kargo ücretsiz</span>. Açılmamış ürünleri 14 gün içinde iade edebilirsin.</p></div>
+            <div class="acc-body"><p><span class="om-kargo-metin">1.500 TL üzeri kargo ücretsiz</span>. Açılmamış ürünleri 14 gün içinde iade edebilirsin.</p></div>
           </div>
           <div class="acc-item">
             <button class="acc-head">Saklama koşulları <span class="pm">+</span></button>
@@ -237,8 +238,9 @@ document.addEventListener('DOMContentLoaded', function () {
       ['Lahana ve Havuç Salatası','','assets/img/tarif-elma-sirkeli-ispanak-salatasi.jpg','Yoğurtlu veya yağlı sosta'],
       ['Hızlı Kök Sebze Turşusu','','assets/img/tarif-pancar-mandalina.jpg','Soğuk salamurada'] ] }
   };
-  fetch('/api/config', { cache: 'no-store' })
-    .then(function (r) { return r.json(); })
+  // Ayarlar tek istekle alınır (site.js de aynı yanıtı kullanır)
+  (window.omConfigMetin = window.omConfigMetin || fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : 'null'; }))
+    .then(function (t) { return JSON.parse(t); })
     .then(function (cfg) {
       var p = ((cfg && cfg.products) || []).find(function (x) { return x.id === id && x.visible !== false; }) || FALLBACK[id];
       if (!p) { document.getElementById('dp-bos').style.display = 'block'; return; }
@@ -303,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('dp-pair-grid').innerHTML = pm.items.map(function (item) {
           var tag = item[1] ? 'a' : 'div';
           var href = item[1] ? ' href="' + item[1] + '"' : '';
-          return '<' + tag + ' class="dp-pair-card"' + href + '><img src="' + item[2] + '" alt="' + item[0] + '"><div><b>' + item[0] + '</b><span>' + item[3] + (item[1] ? ' · Tarifi aç →' : '') + '</span></div></' + tag + '>';
+          return '<' + tag + ' class="dp-pair-card"' + href + '><img loading="lazy" decoding="async" src="' + item[2] + '" alt="' + item[0] + '"><div><b>' + item[0] + '</b><span>' + item[3] + (item[1] ? ' · Tarifi aç →' : '') + '</span></div></' + tag + '>';
         }).join('');
         if (pm.note) {
           var pn = document.getElementById('dp-pair-note');

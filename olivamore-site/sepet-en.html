@@ -123,17 +123,18 @@
         <label class="checkout-field" for="co-ad">Full name<input type="text" id="co-ad" name="name" autocomplete="name" required></label>
         <label class="checkout-field" for="co-eposta">Email<input type="email" id="co-eposta" name="email" autocomplete="email" inputmode="email" required><span aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><input type="text" id="co-website" name="om-hp" tabindex="-1" autocomplete="off"></span></label>
         <label class="checkout-field" for="co-tel">Phone<input type="tel" id="co-tel" name="tel" autocomplete="tel" inputmode="tel" required minlength="10" pattern="[+]?[0-9 ()-]{10,17}" placeholder="05XX XXX XX XX"></label>
-        <div class="co-iki" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;"><label class="checkout-field" for="co-mahalle">Neighbourhood (Mahalle)<input type="text" id="co-mahalle" maxlength="80" required placeholder="e.g. Kazım Karabekir"></label><label class="checkout-field" for="co-cadde">Street / avenue<input type="text" id="co-cadde" maxlength="120" required placeholder="e.g. Atatürk Blv."></label></div><label class="checkout-field" for="co-adres">Building no, flat and directions<textarea id="co-adres" name="street-address" rows="2" autocomplete="street-address" required placeholder="e.g. No: 12 Flat: 4, next to the pharmacy"></textarea></label>
+        <div class="co-iki" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;"><label class="checkout-field" for="co-mahalle">Neighbourhood (Mahalle)<input type="text" id="co-mahalle" maxlength="80" required placeholder="e.g. Kazım Karabekir"></label><label class="checkout-field" for="co-cadde">Street / avenue<input type="text" id="co-cadde" autocomplete="address-line1" maxlength="120" required placeholder="e.g. Atatürk Blv."></label></div><label class="checkout-field" for="co-adres">Building no, flat and directions<textarea id="co-adres" name="street-address" rows="2" autocomplete="street-address" required placeholder="e.g. No: 12 Flat: 4, next to the pharmacy"></textarea></label>
         <div class="checkout-grid">
-          <label class="checkout-field" for="co-il">Province<input type="text" id="co-il" name="address-level1" autocomplete="address-level1" required></label>
+          <label class="checkout-field" for="co-il">Province<input type="text" id="co-il" name="address-level1" autocomplete="address-level1" list="om-iller" required><datalist id="om-iller"><option value="Adana"><option value="Adıyaman"><option value="Afyonkarahisar"><option value="Ağrı"><option value="Aksaray"><option value="Amasya"><option value="Ankara"><option value="Antalya"><option value="Ardahan"><option value="Artvin"><option value="Aydın"><option value="Balıkesir"><option value="Bartın"><option value="Batman"><option value="Bayburt"><option value="Bilecik"><option value="Bingöl"><option value="Bitlis"><option value="Bolu"><option value="Burdur"><option value="Bursa"><option value="Çanakkale"><option value="Çankırı"><option value="Çorum"><option value="Denizli"><option value="Diyarbakır"><option value="Düzce"><option value="Edirne"><option value="Elazığ"><option value="Erzincan"><option value="Erzurum"><option value="Eskişehir"><option value="Gaziantep"><option value="Giresun"><option value="Gümüşhane"><option value="Hakkari"><option value="Hatay"><option value="Iğdır"><option value="Isparta"><option value="İstanbul"><option value="İzmir"><option value="Kahramanmaraş"><option value="Karabük"><option value="Karaman"><option value="Kars"><option value="Kastamonu"><option value="Kayseri"><option value="Kilis"><option value="Kırıkkale"><option value="Kırklareli"><option value="Kırşehir"><option value="Kocaeli"><option value="Konya"><option value="Kütahya"><option value="Malatya"><option value="Manisa"><option value="Mardin"><option value="Mersin"><option value="Muğla"><option value="Muş"><option value="Nevşehir"><option value="Niğde"><option value="Ordu"><option value="Osmaniye"><option value="Rize"><option value="Sakarya"><option value="Samsun"><option value="Şanlıurfa"><option value="Siirt"><option value="Sinop"><option value="Sivas"><option value="Şırnak"><option value="Tekirdağ"><option value="Tokat"><option value="Trabzon"><option value="Tunceli"><option value="Uşak"><option value="Van"><option value="Yalova"><option value="Yozgat"><option value="Zonguldak"></datalist></label>
           <label class="checkout-field" for="co-ilce">District<input type="text" id="co-ilce" name="address-level2" autocomplete="address-level2" required></label>
         </div>
-        <label class="checkout-field" for="co-posta">Postal code<input type="text" id="co-posta" name="postal-code" autocomplete="postal-code" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5"></label>
+        <label class="checkout-field" for="co-posta">Postal code (optional)<input type="text" id="co-posta" name="postal-code" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
         <label class="checkout-field" for="co-not">Order note <span style="font-weight:300;">(optional)</span><input type="text" id="co-not" name="order-note"></label>
         <button class="btn btn-gold" id="co-devam" type="button" style="width:100%;margin-top:16px;">Proceed to Payment →</button>
         <p id="co-err1" style="color:#a33;font-size:.82rem;margin-top:10px;display:none;"></p>
         </div>
         <div id="co-adim-2" style="display:none;">
+          <div id="co-iab-not" style="display:none;background:#FBF7EC;border:1px solid #E8DBB5;border-radius:10px;padding:10px 12px;font-size:.8rem;line-height:1.5;color:#6b5521;margin-bottom:12px;">If the payment or bank approval doesn't open, tap ⋯ at the top right and choose “Open in browser”.</div>
         <button type="button" id="co-geri" style="background:none;border:none;color:var(--ink-soft);font:inherit;font-size:.8rem;cursor:pointer;padding:0;margin-bottom:12px;">← Back to delivery details</button>
         <div class="sum-row total" style="margin-bottom:10px;"><span>Total</span><span id="sum-toplam2">₺0</span></div>
 
@@ -170,7 +171,7 @@
         </label>
         <button class="btn btn-gold" id="co-btn" type="button" style="width:100%;margin-top:10px;">Complete Order</button>
         <p id="co-err" style="color:#a33;font-size:.82rem;margin-top:10px;display:none;"></p>
-        <p style="font-size:.75rem;color:var(--ink-soft);margin-top:12px;"><span class="om-kargo-metin">Free shipping over 2.500 TL</span>. Unconditional 14-day returns on unopened products.</p>
+        <p style="font-size:.75rem;color:var(--ink-soft);margin-top:12px;"><span class="om-kargo-metin">Free shipping over 1.500 TL</span>. Unconditional 14-day returns on unopened products.</p>
         </div>
       </div>
     </div>
@@ -726,6 +727,8 @@ omSepetHazir(function () {
     el.addEventListener('change', function () { if (el.matches('.checkout-field *') && el.checkValidity()) clearFieldError(el); });
   });
 
+  // Instagram / Facebook uygulama içi tarayıcıda ödeme adımı notu
+  if (/Instagram|FBAN|FBAV|FB_IAB/i.test(navigator.userAgent || '')) { var iab = document.getElementById('co-iab-not'); if (iab) iab.style.display = 'block'; }
   var bekle = setInterval(function () {
     if (window.omCart) { clearInterval(bekle); try { render(); } catch (e) { console.error('Sepet çizilemedi', e); }
       try { var cs = window.omCart.get(); if (cs.length && window.omIz && !sessionStorage.getItem('om-ob')) { sessionStorage.setItem('om-ob', '1'); window.omIz('odeme_basla', { d: cs.reduce(function (t, k) { return t + k.fiyat * k.adet; }, 0), a: cs.length }); } } catch (e) { } }

@@ -2649,3 +2649,22 @@ header.site{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;bo
 @media (max-width:600px){.fig-kart .fk-kampanya{font-size:.56rem;padding:3px 7px;left:6px;bottom:6px}}
 .pdp-kampanya{display:inline-block;margin:-8px 0 18px;background:#EEF5EF;border:1px solid #CFE3D3;color:#2f6b3a;font-size:.86rem;padding:8px 12px;border-radius:6px;line-height:1.45}
 .pdp-kampanya b{font-weight:600}
+
+/* Ürün sayfası: fiyatın altında kargo eşiği (panel ayarından) */
+.pdp-kargo-satir{display:flex;align-items:center;gap:8px;margin:-10px 0 18px;font-size:.88rem;color:#2f6b3a;font-weight:500}
+.pdp-kargo-satir svg{flex:0 0 auto}
+
+/* Çerez bandı: mobilde kompakt (ürün adı ve fiyatı kapatmasın); iki seçenek eşit büyüklükte */
+.cookie-bar .cb-kisa{display:none}
+@media (max-width:600px){
+  .cookie-bar{left:10px;right:10px;bottom:10px;padding:12px 14px;gap:10px;border-radius:12px}
+  .cookie-bar p{min-width:0;font-size:.8rem;line-height:1.45}
+  .cookie-bar .cb-uzun{display:none}
+  .cookie-bar .cb-kisa{display:inline}
+  .cookie-bar > div{width:100%;flex-wrap:nowrap!important}
+  .cookie-bar .btn{flex:1;padding:9px 10px;font-size:.8rem}
+}
+
+/* Header JS ile eklenene kadar yerini ayır (sayfa aşağı zıplamasın — CLS) */
+#om-header:empty{display:block;height:126px}
+@media(max-width:960px){#om-header:empty{height:99px}}

@@ -27,6 +27,9 @@ window.omKampanyaBul = function (p, cfg) {
 };
 /* Çerez / ölçüm onayı: 'tum' = ölçüm + reklam (Meta Pixel), 'gerekli' = yalnız zorunlu */
 window.omRiza = function () { try { return localStorage.getItem('om-cookie-ok') === 'tum'; } catch (e) { return false; } };
+/* Reklam tıklama kimliği: fbclid ilk girişte sekme belleğinde tutulur (dışarı gönderilmez); _fbc çerezi yoksa ondan üretilir */
+(function () { try { var fc = new URLSearchParams(location.search).get('fbclid'); if (fc) sessionStorage.setItem('om-fbc', 'fb.1.' + Date.now() + '.' + fc); } catch (e) { } })();
+window.omFbc = function () { var c = window.omCerez('_fbc'); if (c) return c; try { return sessionStorage.getItem('om-fbc') || ''; } catch (e) { return ''; } };
 window.omCerez = function (ad) { var m = document.cookie.match(new RegExp('(?:^|; )' + ad + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
 /* Meta Pixel olay kuyruğu: Pixel kimliği /api/config ile geç gelir. O ana kadar (izin varsa) olaylar burada bekler,
    Pixel kurulunca sırayla gönderilir → sayfa açılır açılmaz tetiklenen InitiateCheckout / Purchase kaybolmaz. */
@@ -36,6 +39,22 @@ window.omFbq = function () {
     if (!window.omRiza()) return; // izin yoksa hiçbir Meta olayı yok (KVKK)
     if (window.__omPixel && window.fbq) window.fbq.apply(window, arguments);
     else window.__omFbqKuyruk.push([].slice.call(arguments));
+  } catch (e) { }
+};
+/* Onay ÖNCESİ Meta olayları: yalnız bu sayfanın belleğinde tutulur, hiçbir yere gönderilmez.
+   "Kabul et" seçilirse aynı event_id ile Pixel'e ve sunucuya (Conversions API) gider; reddedilirse ya da sayfa kapanırsa silinir. */
+window.__omIzinBekleyen = window.__omIzinBekleyen || [];
+window.omIzinBekleyenGonder = function () {
+  try {
+    if (!window.omRiza()) { window.__omIzinBekleyen = []; return; }
+    var l = window.__omIzinBekleyen.splice(0);
+    l.forEach(function (x) {
+      window.omFbq('track', x.ad, x.md, { eventID: x.eid });
+      var g = Object.assign({}, x.g, { rz: 1, eid: x.eid, fbp: window.omCerez('_fbp'), fbc: window.omFbc(), mo: 1 }); // mo: yalnız Meta (analize ikinci kez yazılmaz)
+      var govde = JSON.stringify(g);
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/olay', new Blob([govde], { type: 'text/plain' }));
+      else fetch('/api/olay', { method: 'POST', body: govde, keepalive: true }).catch(function () { });
+    });
   } catch (e) { }
 };
 /* Meta Pixel: yalnız onay verilince yüklenir. Kimlik panelden (Ayarlar → Reklam İzleme) gelir. */
@@ -125,14 +144,19 @@ window.omMetaSatinDonus = function (no, imza) {
       if (ilk) { for (var k in kaynak) g[k] = kaynak[k]; ilk = false; } else { g.r = kaynak.r; g.us = kaynak.us; g.um = kaynak.um; g.uc = kaynak.uc; g.gc = kaynak.gc; g.fc = kaynak.fc; }
       if (veri) for (var k2 in veri) g[k2] = veri[k2];
       // Meta: onaylıysa tarayıcı Pixel'i + sunucu (CAPI) aynı event_id ile
-      if (window.omRiza() && META[e]) {
-        g.rz = 1; g.eid = e + '-' + rnd(); g.fbp = window.omCerez('_fbp'); g.fbc = window.omCerez('_fbc');
+      if (META[e]) {
+        var eid = e + '-' + rnd();
         var md = { currency: 'TRY' };
         if (g.u) { md.content_ids = [g.u]; md.content_type = 'product'; }
         if (g.ad) md.content_name = g.ad;
         if (g.d) md.value = Number(g.d);
         if (g.a) md.num_items = Number(g.a);
-        window.omFbq('track', META[e], md, { eventID: g.eid }); // Pixel henüz kurulmadıysa kuyrukta bekler
+        if (window.omRiza()) {
+          g.rz = 1; g.eid = eid; g.fbp = window.omCerez('_fbp'); g.fbc = window.omFbc();
+          window.omFbq('track', META[e], md, { eventID: eid }); // Pixel henüz kurulmadıysa kuyrukta bekler
+        } else if (window.__omIzinBekleyen.length < 30) {
+          window.__omIzinBekleyen.push({ ad: META[e], md: md, eid: eid, g: Object.assign({}, g) }); // yalnız bellekte; onay gelirse gönderilir
+        }
       }
       try { ls.setItem('om-ot-son', String(Date.now())); } catch (er) { }
       var govde = JSON.stringify(g);
@@ -145,12 +169,13 @@ window.omMetaSatinDonus = function (no, imza) {
   var urunSayfasi = /\/(p|p-en|urun|urun-en|urun-trilye|urun-trilye-en)(\.html)?$/.test(location.pathname);
   if (urunSayfasi) {
     setTimeout(function () {
+      if (window.OM_URUN && window.OM_URUN.id) { window.omIz('urun_gor', { u: window.OM_URUN.id, ad: window.OM_URUN.ad || '' }); return; }
       var q2 = new URLSearchParams(location.search);
       var aktif = document.querySelector('.sizes .size.on');
       var id = q2.get('id') || (aktif && aktif.dataset.pid) || q2.get('variant') || location.pathname.replace(/^\/|\.html$/g, '');
       var h1 = document.querySelector('.buy h1, h1');
       window.omIz('urun_gor', { u: id, ad: h1 ? h1.textContent.trim() : '' });
-    }, 1500);
+    }, window.OM_URUN ? 0 : 1500); // sunucuda hazır sayfada ürün baştan belli: hemen ölç
   }
 })();
 
@@ -260,8 +285,17 @@ window.omMetaSatinDonus = function (no, imza) {
 
   /* ---------- Duyuru şeridi: sola kayan tek bant ----------
      Metin iki kez yan yana konur, iz %50 kaydırılır → kesintisiz döngü. Hız: panel (yavas/normal/hizli). */
+  /* Duyuru metnindeki kargo eşiği: {kargoEsik} yer tutucusu ya da "X TL üzeri kargo bedava/ücretsiz" kalıbı güncel ayara çevrilir */
+  function duyuruKargo(html) {
+    const k = window.OM_KARGO; if (!k || !k.esikAktif || k.kampanya) return html;
+    const t = Number(k.esik).toLocaleString('tr-TR') + ' TL';
+    return String(html).replace(/\{kargoEsik\}/g, t)
+      .replace(/\d{1,3}(?:[.,]\d{3})*\s*TL\s+üzeri(?:ndeki siparişlerde)?\s+kargo\s+(?:bedava|ücretsiz)/gi, t + ' üzeri kargo ücretsiz')
+      .replace(/free shipping over\s+(?:₺\s*)?\d{1,3}(?:[.,]\d{3})*(?:\s*TL)?/gi, 'free shipping over ' + t);
+  }
   window.omDuyuruKur = function (el, html, hiz) {
     if (!el) return;
+    el._omHam = html; el._omHiz = hiz; html = duyuruKargo(html);
     const tmp = document.createElement('div'); tmp.innerHTML = html;
     const metin = (tmp.textContent || '').trim();
     if (!metin) { el.style.display = 'none'; return; }
@@ -286,9 +320,11 @@ window.omMetaSatinDonus = function (no, imza) {
     const en = document.body.dataset.lang === 'en';
     const tl = n => Number(n).toLocaleString('tr-TR') + ' TL';
     const metin = ayar.kampanya ? (en ? 'Free shipping on all orders' : 'Tüm siparişlerde kargo ücretsiz')
-      : ayar.esikAktif ? (en ? 'Free shipping over ' + tl(ayar.esik) : tl(ayar.esik) + ' üzerindeki siparişlerde kargo ücretsiz')
+      : ayar.esikAktif ? (en ? 'Free shipping over ' + tl(ayar.esik) : tl(ayar.esik) + ' üzeri kargo ücretsiz')
       : (en ? 'Shipping: ' + tl(ayar.ucret) : 'Kargo ücreti: ' + tl(ayar.ucret));
     document.querySelectorAll('.om-kargo-metin').forEach(el => { el.textContent = metin; });
+    // Duyuru şeridindeki kargo eşiği de panel ayarından gelsin (elle yazılmış eski tutar kalmasın)
+    document.querySelectorAll('.announce').forEach(el => { if (el._omHam) window.omDuyuruKur(el, el._omHam, el._omHiz); });
     document.dispatchEvent(new CustomEvent('om-kargo', { detail: ayar }));
   };
 
@@ -1159,8 +1195,9 @@ window.omMetaSatinDonus = function (no, imza) {
     // Yedek kartları göster (katalog gelmezse ya da hata olursa sayfa boş kalmasın)
     function statikAc() { document.querySelectorAll('.om-statik').forEach(el => el.classList.remove('om-statik')); }
     setTimeout(statikAc, 5000);
-    fetch('/api/config', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : null)
+    window.omConfigMetin = window.omConfigMetin || fetch('/api/config', { cache: 'no-store' }).then(r => r.ok ? r.text() : 'null');
+    window.omConfigMetin
+      .then(t => JSON.parse(t))
       .then(cfg => {
         if (cfg && Object.keys(cfg).length) { AC = syncPairingCopy(syncTrustBaseline(syncBrandCopy(syncLivePrices(cfg)))); MODS = mkMods(); }
         try { applyAdminOverrides(); } catch (e) { console.error('[olivamore] içerik uygulanamadı', e); }
@@ -1729,16 +1766,18 @@ window.omMetaSatinDonus = function (no, imza) {
     if (cerezSecim !== 'tum' && cerezSecim !== 'gerekli' && !window.OM_SUNUM) {
       const cb = document.createElement('div');
       cb.className = 'cookie-bar show';
-      cb.innerHTML = `<p>${T.cookieText} <a href="${P('cerez-politikasi.html')}" style="text-decoration:underline;">${EN ? 'Cookie Policy' : 'Çerez Politikası'}</a></p>` +
+      cb.innerHTML = `<p><span class="cb-uzun">${T.cookieText}</span><span class="cb-kisa">${EN ? 'May we use measurement and advertising cookies (Meta Pixel)?' : 'Ölçüm ve reklam çerezleri (Meta Pixel) için onayını istiyoruz.'}</span> <a href="${P('cerez-politikasi.html')}" style="text-decoration:underline;">${EN ? 'Cookie Policy' : 'Çerez Politikası'}</a></p>` +
         `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="cookie-gerekli" type="button">${EN ? 'Necessary only' : 'Yalnızca gerekli'}</button><button class="btn btn-dark" id="cookie-ok" type="button">${T.cookieOk}</button></div>`;
       document.body.appendChild(cb);
       document.getElementById('cookie-ok').addEventListener('click', () => {
         localStorage.setItem('om-cookie-ok', 'tum');
         cb.remove();
         window.omPixelKur(AC || {});
+        window.omIzinBekleyenGonder(); // bu sayfada onaydan önce olan ürün görüntüleme / sepete ekleme
       });
       document.getElementById('cookie-gerekli').addEventListener('click', () => {
         localStorage.setItem('om-cookie-ok', 'gerekli');
+        window.__omIzinBekleyen = [];
         cb.remove();
       });
     }

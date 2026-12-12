@@ -1953,7 +1953,8 @@ function olayKaydet(req, g) {
   };
   if (!satir.v || !satir.s) return;
   const gun = new Date().toISOString().slice(0, 10);
-  try { fs.appendFileSync(path.join(ANALIZ_DIZIN(), gun + '.jsonl'), JSON.stringify(satir) + '\n'); } catch (er) { console.error('[analiz]', er.message); }
+  // mo=1: onaydan sonra geriye dönük gönderilen olay → yalnız Meta'ya gider, analize ikinci kez yazılmaz
+  if (!g.mo) { try { fs.appendFileSync(path.join(ANALIZ_DIZIN(), gun + '.jsonl'), JSON.stringify(satir) + '\n'); } catch (er) { console.error('[analiz]', er.message); } }
   if (g.rz && META_OLAY[e] && g.eid) {
     const cd = { currency: 'TRY' };
     if (satir.u) { cd.content_ids = [satir.u]; cd.content_type = 'product'; }
@@ -2147,12 +2148,72 @@ function saglikRaporu() {
     hatalar: SON_HATALAR.slice(0, 20)
   };
 }
+/* ---------- Ürün sayfası sunucuda hazır (/p?id=… ve /p-en?id=…) ----------
+   nginx bu iki adresi buraya yönlendirir; API kapalıysa nginx statik p.html'e düşer.
+   Ad, fiyat, ana görsel ve açıklama ilk HTML'de dolu gelir → Instagram'dan gelen ziyaretçi boş ekran görmez, sayfa zıplamaz.
+   Sayfadaki JavaScript aynı değerleri yeniden yazar (değişiklik yok), galeri/eşleşme/kampanya gibi kısımları ekler. */
+const WEB_KOK = process.env.OM_WEB_KOK || '/var/www/olivamore';
+const urunSablon = {};
+function urunSablonAl(ad) {
+  const yolS = path.join(WEB_KOK, ad);
+  try { const st = fs.statSync(yolS); const c = urunSablon[ad]; if (c && c.m === st.mtimeMs) return c.s; const s = fs.readFileSync(yolS, 'utf8'); urunSablon[ad] = { m: st.mtimeMs, s: s }; return s; }
+  catch (e) { return null; }
+}
+function urunSayfasiHazirla(en, id) {
+  const sablon = urunSablonAl(en ? 'p-en.html' : 'p.html');
+  if (!sablon) return null;
+  const cfg = oku('cms.json', {});
+  const p = (cfg.products || []).find(x => x.id === id && x.visible !== false);
+  if (!p) return sablon;
+  const h = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ROL = en ? { serin: 'Early Harvest Olive Oil', ocak: 'Ripe Harvest Olive Oil', zeytin: 'Natural Olives', eksi: 'Vinegars & Pomegranate', hediye: 'Sets' }
+    : { serin: 'Erken Hasat Zeytinyağı', ocak: 'Olgun Hasat Zeytinyağı', zeytin: 'Doğal Zeytinler', eksi: 'Ekşiler', hediye: 'Setler' };
+  let guvenliNot = '';
+  if (!en) { const m = sablon.match(new RegExp("'" + p.id.replace(/[^\w-]/g, '') + "':\\s*\\{[^\\n]*?noteTR:'((?:[^'\\\\]|\\\\.)*)'")); if (m) guvenliNot = m[1].replace(/\\(.)/g, '$1'); }
+  const ad = en ? (p.nameEN || p.nameTR) : p.nameTR, not = en ? (p.noteEN || p.noteTR || '') : (guvenliNot || p.noteTR || ''), birim = en ? (p.unitEN || p.unitTR || '') : (p.unitTR || '');
+  const fiyat = Number(p.price) || 0, f = fiyat.toLocaleString('tr-TR');
+  const tukendi = typeof p.stok === 'number' && p.stok <= 0;
+  const img = p.img || 'assets/img/ayvalik-500.jpg';
+  const url = SITE() + (en ? '/p-en?id=' : '/p?id=') + encodeURIComponent(p.id);
+  const imgUrl = /^https?:/.test(img) ? img : SITE() + '/' + img.replace(/^\//, '');
+  let s = sablon;
+  // Değiştirme işlev ile yapılır: ürün adında "$" olsa bile bozulmaz. "\u0001" = yakalanan ilk grup
+  const yerine = (re, yeni) => { s = s.replace(re, (m, g1) => yeni.split('\u0001').join(typeof g1 === 'string' ? g1 : '')); };
+  yerine(/<title>[^<]*<\/title>/, '<title>' + h(ad) + ' | Olivamore</title>');
+  yerine(/<meta name="description" content="[^"]*">/, '<meta name="description" content="' + h(not || ad) + '">');
+  yerine(/<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="' + h(ad) + ' | Olivamore">');
+  yerine(/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="' + h(not || ad) + '">');
+  yerine(/<meta property="og:image" content="[^"]*">/, '<meta property="og:image" content="' + h(imgUrl) + '">');
+  yerine(/<meta property="og:url" content="[^"]*">/, '<meta property="og:url" content="' + h(url) + '">');
+  yerine(/<link rel="canonical" href="[^"]*">/, '<link rel="canonical" href="' + h(url) + '">');
+  // Ana görsel önceden yüklensin; ürün kimliği erken ölçüm (ViewContent) için
+  yerine('</head>', '<link rel="preload" as="image" href="' + h(img) + '" fetchpriority="high">\n<script>window.OM_URUN=' + JSON.stringify({ id: p.id, ad: ad }).replace(/</g, '\\u003c') + ';</script>\n</head>');
+  yerine('<div class="dp-wrap" id="dp" style="display:none;">', '<div class="dp-wrap" id="dp" style="display:grid;">');
+  yerine('<img id="gallery-img" src="" alt="">', '<img id="gallery-img" src="' + h(img) + '" alt="' + h(ad) + '" fetchpriority="high" decoding="async">');
+  yerine('<div class="kicker" id="dp-rol"></div>', '<div class="kicker" id="dp-rol">' + h(ROL[p.role] || 'Olivamore') + '</div>');
+  yerine(/(<h1 id="dp-ad"[^>]*>)<\/h1>/, '\u0001' + h(ad) + '</h1>');
+  yerine(/(<p class="sub" id="dp-not"[^>]*>)<\/p>/, '\u0001' + h(not) + '</p>');
+  if (fiyat > 0) {
+    const eski = Number(p.eskiFiyat) > fiyat ? '<s style="opacity:.5;font-weight:400;font-size:.8em;margin-right:8px;">₺' + Number(p.eskiFiyat).toLocaleString('tr-TR') + '</s>' : '';
+    yerine(/(<span class="price" id="fiyat-tek"[^>]*>)<\/span>/, '\u0001' + eski + '₺' + f + '</span>');
+    if (!tukendi) yerine(/(<button class="btn btn-dark"[^>]*id="sepet-btn"[^>]*>)[^<]*<\/button>/, '\u0001' + (en ? 'Add to Bag · ₺' : 'Sepete Ekle · ₺') + f + '</button>');
+  }
+  yerine(/(<small id="dp-birim"[^>]*>)<\/small>/, '\u0001' + h(birim) + '</small>');
+  return s;
+}
 /* ---------- sunucu ---------- */
 const sunucu = http.createServer(async (req, res) => {
   const yol = (req.url || '').split('?')[0];
 
   try {
     /* ---- halka açık ---- */
+    if (req.method === 'GET' && (yol === '/p' || yol === '/p-en')) {
+      const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '').slice(0, 60);
+      const html = urunSayfasiHazirla(yol === '/p-en', id);
+      if (!html) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Bulunamadı'); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(html);
+    }
     if (req.method === 'GET' && yol === '/api/config') {
       // Disk dosyası değişmedikçe aynı yanıt bellekten verilir (yoğun trafikte hızlı)
       try {
