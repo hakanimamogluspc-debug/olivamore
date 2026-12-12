@@ -76,6 +76,7 @@
           <div class="cert"><img src="assets/img/icon-dogal.svg" alt="" width="246" height="246">100% Natural</div>
           <div class="cert"><img src="assets/img/icon-analiz.svg" alt="" width="200" height="200">Lab Report</div>
           <div class="cert"><img src="assets/img/icon-surdurulebilir.svg" alt="" width="260" height="260">Sustainable Farming</div>
+          <div class="cert" id="cert-itu" style="display:none;"><img src="assets/img/icon-iyi-tarim.svg" alt="" width="1000" height="1000">Good Agricultural Practices</div>
         </div>
         <div class="acc" style="margin-top:26px;">
           <div class="acc-item">
@@ -247,6 +248,8 @@ document.addEventListener('DOMContentLoaded', function () {
       if (SAFE_COPY[id]) p = Object.assign({}, p, SAFE_COPY[id]);
       document.title = (p.nameEN || p.nameTR) + ' | Olivamore';
       document.getElementById('dp').style.display = 'grid';
+      // İyi Tarım Uygulamaları rozeti yalnız zeytinyağlarında (erken/olgun hasat, çeşnili)
+      (function () { var it = document.getElementById('cert-itu'); if (it) it.style.display = (p.role === 'serin' || p.role === 'ocak') ? '' : 'none'; })();
       document.getElementById('dp-rol').textContent = ROLLER[p.role] || 'Olivamore';
       document.getElementById('dp-ad').textContent = p.nameEN || p.nameTR;
       document.getElementById('dp-not').textContent = p.noteEN || p.noteTR || '';
