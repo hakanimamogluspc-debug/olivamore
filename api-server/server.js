@@ -3150,6 +3150,26 @@ const sunucu = http.createServer(async (req, res) => {
         return json(res, 200, { tamam: true, yol: 'assets/img/' + dosya });
       } catch (e) { return json(res, 500, { hata: 'Yazılamadı (izin?).' }); }
     }
+    // Belge (PDF) yükleme: kalite sayfasındaki sertifika/analiz raporları için. assets/belgeler/ altına yazılır;
+    // ad + içerik özeti ile kaydedilir, böylece aynı adla yeni belge eskisinin üzerine yazmaz (önbellek sorunu olmaz).
+    if (req.method === 'POST' && yol === '/api/admin/belge-yukle') {
+      const g = await govde(req, 30);
+      const ad = String(g.ad || '').toLowerCase().replace(/\.pdf$/i, '')
+        .replace(/[ğ]/g, 'g').replace(/[ü]/g, 'u').replace(/[ş]/g, 's').replace(/[ı]/g, 'i').replace(/[ö]/g, 'o').replace(/[ç]/g, 'c')
+        .replace(/[^a-z0-9-_]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'belge';
+      const m = String(g.veri || '').match(/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return json(res, 400, { hata: 'Yalnız PDF dosyası yüklenebilir.' });
+      const buf = Buffer.from(m[1], 'base64');
+      if (buf.length < 100 || buf.slice(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { hata: 'Dosya geçerli bir PDF değil.' });
+      if (buf.length > 20 * 1024 * 1024) return json(res, 400, { hata: 'PDF en fazla 20 MB olabilir.' });
+      const dizin = path.join(WEB_KOK, 'assets', 'belgeler');
+      const dosyaAd = ad + '-' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8) + '.pdf';
+      try {
+        if (!fs.existsSync(dizin)) fs.mkdirSync(dizin, { recursive: true });
+        fs.writeFileSync(path.join(dizin, dosyaAd), buf);
+        return json(res, 200, { tamam: true, yol: 'assets/belgeler/' + dosyaAd, boyutKB: Math.round(buf.length / 1024) });
+      } catch (e) { return json(res, 500, { hata: 'Yazılamadı (klasör izni?). Sunucuda deploy.sh bir kez çalıştırılmalı.' }); }
+    }
     if (req.method === 'POST' && yol === '/api/admin/gorsel-sil') {
       const g = await govde(req, 1);
       const ad = String(g.ad || '').replace(/^assets\/img\//, '');

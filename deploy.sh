@@ -32,6 +32,9 @@ echo "==> Surum damgasi: $SURUM"
 
 # Panelden gorsel/video yuklenebilmesi icin klasor www-data'ya ait olmali
 chown -R www-data:www-data /var/www/olivamore/assets/img
+# Panelden PDF belge (sertifika, analiz raporu) yuklenebilmesi icin
+mkdir -p /var/www/olivamore/assets/belgeler
+chown -R www-data:www-data /var/www/olivamore/assets/belgeler
 
 echo "==> Nginx temiz URL yapilandirmasi..."
 mkdir -p /etc/nginx/snippets

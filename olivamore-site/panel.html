@@ -265,6 +265,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       <a data-view="reviews">Yorumlar</a>
       <a data-view="coupons">Kupon & Kampanya</a>
       <a data-view="library">Görseller</a>
+      <a data-view="belgeler">Sertifika & Ödül</a>
       <a data-view="msgs">Mesajlar</a>
       <a data-view="mods">Modüller</a>
       <a data-view="settings">Ayarlar</a>
@@ -786,6 +787,22 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       <div id="lib-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;"></div>
     </section>
 
+    <!-- ============ SERTİFİKALAR & ÖDÜLLER ============ -->
+    <section class="view" id="view-belgeler">
+      <div class="note"><b>Sertifikalar ve ödüller:</b> Buradaki liste <b>Kalite</b> sayfasını (TR ve EN) ve ana sayfadaki <b>madalya şeridini</b> oluşturur. Sıra, sayfadaki sıradır. Bir belgeyi geçici kaldırmak için silme; <b>Sitede göster</b> işaretini kaldır. Değişiklikler <b>Kaydet ve Yayınla</b> ile siteye geçer.<br>
+      <b>Dikkat:</b> Yalnız elinde belgesi olan ödül ve sertifikaları ekle; yarışma adını, yılı ve dereceyi belgedekiyle birebir yaz.</div>
+      <div class="note" id="blg-ilk" style="display:none;background:#fff8e6;border-color:#e8d39a;">Bu liste henüz kaydedilmedi: Kalite sayfasındaki mevcut içerik buraya aktarıldı. İlk <b>Kaydet ve Yayınla</b>'dan sonra site bu listeden çizilir (görünüm aynı kalır).</div>
+      <div class="row-actions" id="blg-filtre" style="margin:0 0 14px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-dark btn-sm" data-f="hepsi">Hepsi</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-f="standart">ISO standartları</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-f="analiz">Analiz ve köken</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-f="cevre">Çevre</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-f="odul">Ödüller</button>
+      </div>
+      <div id="blg-list"></div>
+      <button class="btn btn-dark" id="blg-ekle" type="button">+ Yeni ekle</button>
+    </section>
+
     <!-- ============ KUPONLAR ============ -->
     <section class="view" id="view-coupons">
       <div class="note"><b>Kuponlar:</b> Kod sepette girilir; indirim yalnız kapsamdaki ürünlerin tutarına uygulanır. Tarih boş bırakılırsa süresizdir. Doğrulama sunucuda yapılır.</div>
@@ -1236,7 +1253,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       .then(function () { localStorage.removeItem('om-admin-jeton'); location.href = 'panel-giris.html'; });
   });
 
-  var TITLES = { dash: 'Panel', pages: 'Sayfalar', products: 'Ürünler', blogs: 'Blog', batches: 'Tanklar ve Hasat Pasaportu', orders: 'Siparişler', invoices: 'Fatura', analytics: 'Satış Analizi', web: 'Web Analiz', health: 'Site Sağlığı', marketing: 'Pazarlama', channels: 'Satış Kanalları', members: 'Üyeler', subs: 'Abonelikler', reviews: 'Yorumlar', coupons: 'Kuponlar', library: 'Görsel Kütüphanesi', msgs: 'Mesajlar', mods: 'Modüller', settings: 'Ayarlar' };
+  var TITLES = { dash: 'Panel', pages: 'Sayfalar', products: 'Ürünler', blogs: 'Blog', batches: 'Tanklar ve Hasat Pasaportu', orders: 'Siparişler', invoices: 'Fatura', analytics: 'Satış Analizi', web: 'Web Analiz', health: 'Site Sağlığı', marketing: 'Pazarlama', channels: 'Satış Kanalları', members: 'Üyeler', subs: 'Abonelikler', reviews: 'Yorumlar', coupons: 'Kuponlar', library: 'Görsel Kütüphanesi', belgeler: 'Sertifikalar ve Ödüller', msgs: 'Mesajlar', mods: 'Modüller', settings: 'Ayarlar' };
   function show(v) {
     document.querySelectorAll('.view').forEach(function (x) { x.classList.remove('on'); });
     document.getElementById('view-' + v).classList.add('on');
@@ -2441,6 +2458,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     syncUrunKategorilerFromDOM();
     syncSiralarFromDOM();
     syncBloklarFromDOM();
+    syncBelgelerFromDOM(); delete C._belgeIlk;
     document.querySelectorAll('#pages-list .pagecard').forEach(function (d) {
       var p = C.pages[d.dataset.page];
       p.tTR = d.querySelector('.pg-tTR').value; p.tEN = d.querySelector('.pg-tEN').value;
@@ -4583,9 +4601,210 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     (C.products || []).forEach(function (p) { if (typeof p.stok === 'number') t[p.id] = p.stok; });
     C._stokYuklenen = t;
   }
+  /* ================== SERTİFİKALAR & ÖDÜLLER (C.belgeler) ==================
+     Kalite sayfası (TR/EN) ve ana sayfadaki madalya şeridi bu listeden çizilir.
+     Liste hiç kaydedilmemişse site eski (sabit) içeriği gösterir; panel mevcut içeriği başlangıç listesi olarak getirir. */
+  var BLG_TUR = { standart: 'Uluslararası standart (ISO)', analiz: 'Analiz ve köken belgesi', cevre: 'Çevre belgesi', odul: 'Ödül / madalya' };
+  var BLG_BASLANGIC = [
+    { tur: 'standart', kodTR: 'ISO 9001:2015', kodEN: 'ISO 9001:2015', baslikTR: 'Kalite Yönetim Sistemi', baslikEN: 'Quality Management System', gorsel: 'assets/img/quality/iso-9001-certificate.webp?v=2026-03', en: 900, boy: 1272,
+      aciklamaTR: 'Müşteri memnuniyetini artırmayı ve kalite yönetim sistemlerini sürekli iyileştirmeyi hedefleyen uluslararası bir standarttır. Bu sertifika, iş süreçlerimizi etkin ve verimli biçimde yürüttüğümüzü; müşteri ihtiyaçlarına uygun, tutarlı ve kaliteli ürün ve hizmetler sunduğumuzu belgelendirir.',
+      aciklamaEN: 'An international standard designed to improve customer satisfaction and continuously improve quality management systems. This certificate documents that we optimise the effectiveness and efficiency of our business processes and provide consistent, high-quality products and services that meet customer needs.' },
+    { tur: 'standart', kodTR: 'ISO 14001:2015', kodEN: 'ISO 14001:2015', baslikTR: 'Çevre Yönetim Sistemi', baslikEN: 'Environmental Management System', gorsel: 'assets/img/quality/iso-14001-certificate.webp?v=2026-03', en: 900, boy: 1272,
+      aciklamaTR: 'Çevresel sorumlulukları sistematik bir yaklaşımla yönetmeyi amaçlayan uluslararası bir standarttır. Bu sertifika, çevreye duyarlı iş süreçleri uyguladığımızı, doğal kaynakları koruma ve çevre kirliliğini en aza indirme konusunda etkin bir yönetim sistemi oluşturduğumuzu belgelendirir.',
+      aciklamaEN: 'An international standard designed to manage environmental responsibilities systematically. This certificate documents our environmentally conscious processes and our effective management system for conserving natural resources and minimising environmental pollution.' },
+    { tur: 'standart', kodTR: 'ISO 22000:2018', kodEN: 'ISO 22000:2018', baslikTR: 'Gıda Güvenliği Yönetimi', baslikEN: 'Food Safety Management', gorsel: 'assets/img/quality/iso-22000-certificate.webp?v=2026-03', en: 900, boy: 1272,
+      aciklamaTR: 'Gıda güvenliğini tüm üretim zinciri boyunca yönetmeyi amaçlayan uluslararası bir standarttır. Bu sertifika, gıda güvenliğine yönelik riskleri etkin bir şekilde kontrol ettiğimizi, tüketicilere güvenilir ve sağlıklı gıda ürünleri sunduğumuzu belgelendirir.',
+      aciklamaEN: 'An international standard designed to manage food safety throughout the production chain. This certificate documents that we effectively control food-safety risks and provide consumers with reliable, wholesome food products.' },
+    { tur: 'analiz', kodTR: 'T.C. Tarım ve Orman Bakanlığı yetkili laboratuvarı', kodEN: 'Laboratory authorised by the Republic of Türkiye Ministry of Agriculture and Forestry', baslikTR: 'Özel İstek Muayene ve Analiz Raporu', baslikEN: 'Special Request Inspection & Analysis Report',
+      gorsel: 'assets/img/quality/deppo-analysis-report.webp', en: 690, boy: 993, pdf: 'assets/belgeler/deppo-analiz-raporu-2505969.pdf', pdfEtiketTR: 'Raporu aç', pdfEtiketEN: 'Open report',
+      aciklamaTR: "DEPPO Özel Gıda Kontrol Laboratuvarı'nın 11.03.2025 tarihli 2505969 numaralı raporu, laboratuvara gönderilen Olivamore Trilye Erken Hasat numunesine ait kimyasal ve fiziksel analiz sonuçlarını içerir. Sonuçlar yalnızca raporda belirtilen numuneyi temsil eder; değerleri raporun tamamıyla birlikte yayınlıyoruz.",
+      aciklamaEN: 'DEPPO report 2505969, dated 11 March 2025, contains chemical and physical results for the Olivamore Trilye Early Harvest sample submitted to the laboratory. The results represent only the sample identified in the report; values are presented with the complete report.' },
+    { tur: 'analiz', kodTR: 'Ayvalık Ticaret Odası Zeytinyağı Analiz Laboratuvarı', kodEN: 'Ayvalık Chamber of Commerce Olive Oil Analysis Laboratory', baslikTR: 'Ayvalık Zeytinyağı Coğrafi İşaret Hologramlı Etiketi', baslikEN: 'Ayvalık Olive Oil Geographical Indication Hologram Label',
+      gorsel: 'assets/img/quality/ayvalik-geographical-indication.webp', en: 690, boy: 993, pdf: 'assets/belgeler/ayvalik-cografi-isaret.pdf',
+      aciklamaTR: 'Ürünlerimizin kalitesi ve güvenilirliği, yapılan kimyasal ve duyusal analizlerin sonuçlarıyla belgelenmiştir.',
+      aciklamaEN: 'The quality and reliability of our products are documented based on the results of chemical and sensory analyses.' },
+    { tur: 'cevre', kodTR: 'Sıfır Atık Belgesi', kodEN: 'Zero Waste Certificate', baslikTR: 'Çevreye Duyarlı Üretim Güvencesi', baslikEN: 'Assurance of environmentally responsible production', gorsel: 'assets/img/quality/zero-waste-certificate.png', en: 2048, boy: 1462,
+      aciklamaTR: 'Olivamore, tüm üretim süreçlerinde atıkları azaltmayı, kaynakları verimli kullanmayı ve çevre üzerindeki etkiyi en aza indirmeyi esas alan Sıfır Atık Yönetim Sistemi kapsamında Sıfır Atık Belgesi almaya hak kazanmıştır.',
+      aciklamaEN: 'Olivamore has been awarded a Zero Waste Certificate under the Zero Waste Management System, which is based on reducing waste, using resources efficiently and operating with minimal environmental impact throughout all production processes.' },
+    { tur: 'odul', gorunum: 'madalya', yil: '2026', yarisma: 'London IOOC', dereceTR: 'Gold (Kalite)', dereceEN: 'Gold (Quality)', urunTR: 'Olivamore Trilye Erken Hasat', urunEN: 'Olivamore Trilye Early Harvest', kisaUrunTR: 'Trilye Erken Hasat', kisaUrunEN: 'Trilye Early Harvest',
+      gorsel: 'assets/img/medal-london.png', en: 360, boy: 360, link: 'https://liooc2026.globaloliveoilstars.com/product/olivamore-trilye-erken-hasat-naturel-sizma-zeytinyagi/', anaSayfa: true, seritGorsel: 'assets/img/marka/odul-london.png' },
+    { tur: 'odul', gorunum: 'madalya', yil: '2026', yarisma: 'London IOOC', dereceTR: 'Gold (Kalite)', dereceEN: 'Gold (Quality)', urunTR: 'Olivamore Ayvalık Erken Hasat', urunEN: 'Olivamore Ayvalık Early Harvest', kisaUrunTR: 'Ayvalık Erken Hasat', kisaUrunEN: 'Ayvalık Early Harvest',
+      gorsel: 'assets/img/medal-london.png', en: 360, boy: 360, link: 'https://liooc2026.globaloliveoilstars.com/product/olivamore-ayvalik-erken-hasat-naturel-sizma-zeytinyagi/' },
+    { tur: 'odul', gorunum: 'sertifika', yil: '2026', yarisma: 'Olive Japan', dereceTR: 'Gold', dereceEN: 'Gold', urunTR: 'Olivamore Trilye', urunEN: 'Olivamore Trilye', gorsel: 'assets/img/quality/olive-japan-gold.png', en: 1298, boy: 2048, link: 'https://olivejapan.com/en', anaSayfa: true, seritGorsel: 'assets/img/marka/odul-japan.png' },
+    { tur: 'odul', gorunum: 'sertifika', yil: '2026', yarisma: 'Olive Japan', dereceTR: 'Silver', dereceEN: 'Silver', urunTR: 'Olivamore Ayvalık', urunEN: 'Olivamore Ayvalık', gorsel: 'assets/img/quality/olive-japan-silver.png', en: 1298, boy: 2048, link: 'https://olivejapan.com/en' },
+    { tur: 'odul', gorunum: 'sertifika', yil: '2025', yarisma: 'Olive Istanbul IOOC', dereceTR: 'Gold', dereceEN: 'Gold', urunTR: 'Olivamore Doğal Siyah Zeytin', urunEN: 'Olivamore Natural Black Olives', gorsel: 'assets/img/quality/award-01.webp', en: 680, boy: 629, link: 'https://www.oliveistanbuliooc.com/odul-toreni/', anaSayfa: true, seritGorsel: 'assets/img/marka/odul-istanbul.png' },
+    { tur: 'odul', gorunum: 'sertifika', yil: '2025', yarisma: 'Olive Istanbul IOOC', dereceTR: 'Platinum', dereceEN: 'Platinum', urunTR: 'Olivamore Single Estate · Gemlik', urunEN: 'Olivamore Single Estate · Gemlik', gorsel: 'assets/img/quality/award-02.webp', en: 680, boy: 629, link: 'https://www.oliveistanbuliooc.com/odul-toreni/' }
+  ];
+  var BLG_FILTRE = 'hepsi';
+  function blgListe() {
+    if (!Array.isArray(C.belgeler)) { C.belgeler = JSON.parse(JSON.stringify(BLG_BASLANGIC)); C.belgeler.forEach(function (b) { b.gorunur = true; }); C._belgeIlk = true; }
+    C.belgeler.forEach(function (b, i) { if (!b.id) b.id = 'b' + Date.now().toString(36) + i; });
+    return C.belgeler;
+  }
+  function blgAd(b) {
+    if (b.tur === 'odul') return [b.yarisma, b.yil, b.dereceTR].filter(Boolean).join(' · ') + (b.urunTR ? ' — ' + b.urunTR : '') || 'Yeni ödül';
+    return [b.kodTR, b.baslikTR].filter(Boolean).join(' · ') || 'Yeni belge';
+  }
+  function blgSecici(val, cls) {
+    var opts = IMAGES.slice(); if (val && opts.indexOf(val) < 0) opts.unshift(val);
+    return '<div class="imgpick blg-pick">' +
+      '<img class="' + cls + '-prev" src="' + esc(val || 'assets/img/ayvalik-500.jpg') + '" alt="" style="object-fit:contain;background:#f6f3ec;">' +
+      '<select class="' + cls + '"><option value="">— kütüphaneden seç —</option>' + opts.map(function (o) { return '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(o.replace('assets/img/', '')) + '</option>'; }).join('') + '</select>' +
+      '<input type="hidden" value="">' +
+      '<button type="button" class="btn btn-ghost btn-sm ip-gal" style="white-space:nowrap;">🖼 Galeri</button>' +
+      '<label class="btn btn-ghost btn-sm" style="cursor:pointer;white-space:nowrap;"><span>Bilgisayardan Yükle</span><input type="file" class="blg-gorsel-dosya" accept="image/png,image/jpeg,image/webp" style="display:none;"></label>' +
+      '</div>';
+  }
+  function blgAlan(sinif, etiket, deger, ipucu) {
+    return '<div class="field"><label>' + etiket + '</label><input type="text" class="' + sinif + '" value="' + esc(deger || '') + '"' + (ipucu ? ' placeholder="' + esc(ipucu) + '"' : '') + '></div>';
+  }
+  function blgItem(b, i, n) {
+    var odul = b.tur === 'odul';
+    var turSec = '<select class="b-tur">' + Object.keys(BLG_TUR).map(function (k) { return '<option value="' + k + '"' + (b.tur === k ? ' selected' : '') + '>' + BLG_TUR[k] + '</option>'; }).join('') + '</select>';
+    return '<details class="item blg-item" data-i="' + i + '"><summary>' +
+      '<img src="' + esc(b.gorsel || 'assets/img/ayvalik-500.jpg') + '" alt="" style="width:46px;height:46px;object-fit:contain;background:#f6f3ec;border-radius:8px;border:1px solid var(--line);flex-shrink:0;">' +
+      '<div class="t" style="margin-left:10px;"><b>' + esc(blgAd(b)) + '</b><span>' + BLG_TUR[b.tur] + (b.gorunur === false ? ' · <span style="color:#b55;">gizli</span>' : '') + (odul && b.anaSayfa ? ' · ana sayfada' : '') + (b.pdf ? ' · PDF var' : '') + '</span></div></summary><div class="body">' +
+      '<div class="grid2"><div class="field"><label>Tür (sitede hangi bölümde çıkacağı)</label>' + turSec + '</div>' +
+      '<div class="field"><label>Durum</label><label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" class="b-gorunur"' + (b.gorunur !== false ? ' checked' : '') + '> Sitede göster</label>' +
+      (odul ? '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px;"><input type="checkbox" class="b-anasayfa"' + (b.anaSayfa ? ' checked' : '') + '> Ana sayfadaki madalya şeridinde göster</label>' : '') + '</div></div>' +
+      '<div class="field"><label>Belge / madalya görseli <small style="color:var(--soft);font-weight:400;">(okunaklı kalsın diye fazla küçültülmez; en fazla 2400 px)</small></label>' + blgSecici(b.gorsel || '', 'b-gorsel') + '</div>' +
+      (odul ?
+        '<div class="grid3">' + blgAlan('b-yil', 'Yıl', b.yil, '2026') + blgAlan('b-yarisma', 'Yarışma', b.yarisma, 'London IOOC') +
+        '<div class="field"><label>Görünüm</label><select class="b-gorunum"><option value="sertifika"' + (b.gorunum !== 'madalya' ? ' selected' : '') + '>Sertifika görseli</option><option value="madalya"' + (b.gorunum === 'madalya' ? ' selected' : '') + '>Yuvarlak madalya + yazı</option></select></div></div>' +
+        '<div class="grid2">' + blgAlan('b-dereceTR', 'Derece (TR)', b.dereceTR, 'Gold (Kalite)') + blgAlan('b-dereceEN', 'Derece (EN)', b.dereceEN, 'Gold (Quality)') +
+        blgAlan('b-urunTR', 'Ürün (TR)', b.urunTR, 'Olivamore Trilye Erken Hasat') + blgAlan('b-urunEN', 'Ürün (EN)', b.urunEN, 'Olivamore Trilye Early Harvest') +
+        blgAlan('b-kisaUrunTR', 'Madalya altındaki kısa ürün adı (TR)', b.kisaUrunTR, 'Trilye Erken Hasat') + blgAlan('b-kisaUrunEN', 'Madalya altındaki kısa ürün adı (EN)', b.kisaUrunEN, 'Trilye Early Harvest') + '</div>' +
+        blgAlan('b-link', 'Resmî sonuç sayfası (link)', b.link, 'https://…') +
+        '<div class="field"><label>Ana sayfa şeridi görseli <small style="color:var(--soft);font-weight:400;">(boşsa belge görseli kullanılır)</small></label>' + blgSecici(b.seritGorsel || '', 'b-serit') + '</div>'
+        :
+        '<div class="grid2">' + blgAlan('b-kodTR', 'Kod / kurum satırı (TR)', b.kodTR, 'ISO 22000:2018') + blgAlan('b-kodEN', 'Kod / kurum satırı (EN)', b.kodEN, 'ISO 22000:2018') +
+        blgAlan('b-baslikTR', 'Başlık (TR)', b.baslikTR) + blgAlan('b-baslikEN', 'Başlık (EN)', b.baslikEN) + '</div>' +
+        '<div class="grid2"><div class="field"><label>Açıklama (TR)</label><textarea class="b-aciklamaTR" rows="4">' + esc(b.aciklamaTR || '') + '</textarea></div>' +
+        '<div class="field"><label>Açıklama (EN)</label><textarea class="b-aciklamaEN" rows="4">' + esc(b.aciklamaEN || '') + '</textarea></div></div>') +
+      '<div class="field"><label>PDF belge <small style="color:var(--soft);font-weight:400;">(isteğe bağlı; ör. analiz raporunun tamamı)</small></label>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><input type="text" class="b-pdf" value="' + esc(b.pdf || '') + '" placeholder="PDF yüklenmedi" style="flex:1;min-width:200px;" readonly>' +
+      (b.pdf ? '<a class="btn btn-ghost btn-sm" href="/' + esc(b.pdf) + '" target="_blank" rel="noopener">Aç</a><button type="button" class="btn btn-ghost btn-sm b-pdf-kaldir">Kaldır</button>' : '') +
+      '<label class="btn btn-outline btn-sm" style="cursor:pointer;">PDF yükle<input type="file" class="b-pdf-dosya" accept="application/pdf" style="display:none;"></label><span class="b-pdf-durum" style="font-size:.8rem;color:var(--soft);"></span></div></div>' +
+      (b.pdf ? '<div class="grid2">' + blgAlan('b-pdfEtiketTR', 'PDF bağlantı yazısı (TR)', b.pdfEtiketTR, 'Belgeyi aç') + blgAlan('b-pdfEtiketEN', 'PDF bağlantı yazısı (EN)', b.pdfEtiketEN, 'Open document') + '</div>' : '') +
+      '<div class="row-actions"><button type="button" class="btn btn-ghost btn-sm b-yukari"' + (i === 0 ? ' disabled' : '') + '>↑ Yukarı</button><button type="button" class="btn btn-ghost btn-sm b-asagi"' + (i === n - 1 ? ' disabled' : '') + '>↓ Aşağı</button>' +
+      '<button type="button" class="btn btn-danger btn-sm b-sil">Sil</button></div>' +
+      '</div></details>';
+  }
+  function renderBelgeler() {
+    var l = blgListe(), host = document.getElementById('blg-list'); if (!host) return;
+    var acik = [].map.call(host.querySelectorAll('.blg-item[open]'), function (d) { return l[+d.dataset.i] && l[+d.dataset.i].id; });
+    var html = l.map(function (b, i) { return (BLG_FILTRE === 'hepsi' || b.tur === BLG_FILTRE) ? blgItem(b, i, l.length) : ''; }).join('');
+    host.innerHTML = html || '<p style="color:var(--soft);">Bu türde kayıt yok. "+ Yeni ekle" ile başla.</p>';
+    acik.forEach(function (id) { var j = l.findIndex(function (b) { return b.id === id; }); var d = host.querySelector('.blg-item[data-i="' + j + '"]'); if (d) d.open = true; });
+    var ilk = document.getElementById('blg-ilk'); if (ilk) ilk.style.display = C._belgeIlk ? '' : 'none';
+    document.querySelectorAll('#blg-filtre button').forEach(function (bt) { var on = bt.dataset.f === BLG_FILTRE; bt.classList.toggle('btn-dark', on); bt.classList.toggle('btn-ghost', !on); });
+  }
+  function syncBelgelerFromDOM() {
+    if (!Array.isArray(C.belgeler)) return;
+    document.querySelectorAll('#blg-list .blg-item').forEach(function (d) {
+      var b = C.belgeler[+d.dataset.i]; if (!b) return;
+      var v = function (c) { var el = d.querySelector('.' + c); return el ? el.value.trim() : undefined; };
+      var ata = function (k, c) { var x = v(c || 'b-' + k); if (x !== undefined) { if (x) b[k] = x; else delete b[k]; } };
+      b.tur = v('b-tur') || b.tur;
+      b.gorunur = d.querySelector('.b-gorunur').checked;
+      var as = d.querySelector('.b-anasayfa'); if (as) b.anaSayfa = as.checked;
+      var eskiGorsel = b.gorsel;
+      ata('gorsel'); ata('seritGorsel', 'b-serit'); ata('pdf');
+      ['kodTR', 'kodEN', 'baslikTR', 'baslikEN', 'aciklamaTR', 'aciklamaEN', 'yil', 'yarisma', 'gorunum', 'dereceTR', 'dereceEN', 'urunTR', 'urunEN', 'kisaUrunTR', 'kisaUrunEN', 'link', 'pdfEtiketTR', 'pdfEtiketEN'].forEach(function (k) { ata(k); });
+      // Görselin gerçek ölçüsü (sayfa zıplamasın diye sitede width/height olarak yazılır)
+      var pr = d.querySelector('.b-gorsel-prev');
+      if (pr && pr.naturalWidth && b.gorsel && pr.getAttribute('src') === b.gorsel) { b.en = pr.naturalWidth; b.boy = pr.naturalHeight; }
+      else if (b.gorsel !== eskiGorsel) { delete b.en; delete b.boy; }
+    });
+  }
+  function blgDosyaOku(f, cb) { var r = new FileReader(); r.onload = function () { cb(r.result); }; r.readAsDataURL(f); }
+  // Sertifika okunur kalsın: 2400 px'ten büyükse küçült; PNG ise şeffaflık korunur
+  function blgGorselHazirla(f, cb) {
+    blgDosyaOku(f, function (url) {
+      var im = new Image();
+      im.onload = function () {
+        var M = 2400, w = im.width, h = im.height;
+        if (Math.max(w, h) <= M && f.size < 4 * 1024 * 1024) return cb(url);
+        var o = Math.min(1, M / Math.max(w, h)); w = Math.round(w * o); h = Math.round(h * o);
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var cx = cv.getContext('2d');
+        var png = /png/.test(f.type); if (!png) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); }
+        cx.drawImage(im, 0, 0, w, h);
+        cb(png ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.86));
+      };
+      im.onerror = function () { alert('Görsel okunamadı.'); };
+      im.src = url;
+    });
+  }
+  (function () {
+    var host = document.getElementById('blg-list'); if (!host) return;
+    function kayit(e) { var d = e.target.closest('.blg-item'); return d ? { d: d, i: +d.dataset.i } : null; }
+    host.addEventListener('change', function (e) {
+      var k = kayit(e); if (!k) return; var t = e.target;
+      if (t.classList.contains('blg-gorsel-dosya') && t.files && t.files[0]) {
+        var f = t.files[0], pick = t.closest('.imgpick'), yazi = t.closest('label').querySelector('span');
+        yazi.textContent = 'Yükleniyor…';
+        blgGorselHazirla(f, function (veri) {
+          fetch('/api/admin/gorsel-yukle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ad: 'belge-' + f.name.replace(/\.[a-z0-9]+$/i, '') + '-' + Date.now().toString(36), veri: veri }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+              yazi.textContent = 'Bilgisayardan Yükle';
+              if (!j.yol) { alert(j.hata || 'Yüklenemedi.'); return; }
+              var sel = pick.querySelector('select'), o = document.createElement('option'); o.value = j.yol; o.textContent = j.yol.replace('assets/img/', ''); sel.appendChild(o); sel.value = j.yol;
+              pick.querySelector('img').src = j.yol; if (IMAGES.indexOf(j.yol) < 0) IMAGES.push(j.yol);
+              var g = document.getElementById('im-grid'); if (g) g.innerHTML = ''; // galeri yeni görselle yeniden çizilsin
+              dirty();
+            }).catch(function () { yazi.textContent = 'Bilgisayardan Yükle'; alert('Yüklenemedi (bağlantı).'); });
+        });
+        t.value = ''; return;
+      }
+      if (t.classList.contains('b-pdf-dosya') && t.files && t.files[0]) {
+        var pf = t.files[0], durum = k.d.querySelector('.b-pdf-durum');
+        if (pf.type !== 'application/pdf' && !/\.pdf$/i.test(pf.name)) { alert('Yalnız PDF dosyası seçebilirsin.'); t.value = ''; return; }
+        if (pf.size > 20 * 1024 * 1024) { alert('PDF en fazla 20 MB olabilir.'); t.value = ''; return; }
+        durum.textContent = 'Yükleniyor…';
+        blgDosyaOku(pf, function (veri) {
+          veri = veri.replace(/^data:[^;]*;/, 'data:application/pdf;');
+          fetch('/api/admin/belge-yukle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ad: pf.name, veri: veri }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+              if (!j.yol) { durum.textContent = ''; alert(j.hata || 'Yüklenemedi.'); return; }
+              syncBelgelerFromDOM(); C.belgeler[k.i].pdf = j.yol; renderBelgeler(); dirty();
+            }).catch(function () { durum.textContent = ''; alert('Yüklenemedi (bağlantı).'); });
+        });
+        t.value = ''; return;
+      }
+      if (t.tagName === 'SELECT' && t.closest('.imgpick')) { var p = t.closest('.imgpick').querySelector('img'); if (t.value) p.src = t.value; }
+      if (t.classList.contains('b-tur')) { syncBelgelerFromDOM(); renderBelgeler(); }
+      dirty();
+    });
+    host.addEventListener('input', function () { dirty(); });
+    host.addEventListener('click', function (e) {
+      var k = kayit(e); if (!k) return; var t = e.target, l = C.belgeler;
+      if (t.classList.contains('b-sil')) {
+        if (!confirm('"' + blgAd(l[k.i]) + '" silinecek. (Yalnız gizlemek istersen "Sitede göster" işaretini kaldır.) Emin misin?')) return;
+        syncBelgelerFromDOM(); l.splice(k.i, 1); renderBelgeler(); dirty();
+      } else if (t.classList.contains('b-yukari') || t.classList.contains('b-asagi')) {
+        syncBelgelerFromDOM(); var j = k.i + (t.classList.contains('b-yukari') ? -1 : 1); if (j < 0 || j >= l.length) return;
+        var x = l[k.i]; l[k.i] = l[j]; l[j] = x; renderBelgeler(); dirty();
+        var d = document.querySelector('#blg-list .blg-item[data-i="' + j + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }
+      } else if (t.classList.contains('b-pdf-kaldir')) {
+        syncBelgelerFromDOM(); delete l[k.i].pdf; renderBelgeler(); dirty();
+      }
+    });
+    document.getElementById('blg-ekle').addEventListener('click', function () {
+      syncBelgelerFromDOM(); var l = blgListe();
+      var tur = BLG_FILTRE === 'hepsi' ? 'standart' : BLG_FILTRE;
+      l.push({ id: 'b' + Date.now().toString(36), tur: tur, gorunur: true, gorunum: 'sertifika' });
+      renderBelgeler(); dirty();
+      var d = document.querySelector('#blg-list .blg-item[data-i="' + (l.length - 1) + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }
+    });
+    document.getElementById('blg-filtre').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-f]'); if (!b) return; syncBelgelerFromDOM(); BLG_FILTRE = b.dataset.f; renderBelgeler();
+    });
+    document.querySelector('[data-view="belgeler"]').addEventListener('click', function () { syncBelgelerFromDOM(); renderBelgeler(); });
+  })();
+
   /* ================== BAŞLAT ================== */
   function renderAll() {
-    renderPages(); renderProducts(); renderBlogs(); renderBatches(); renderBahceler(); renderTanklar(); renderCoupons(); renderKampanyalar(); renderKategoriler(); renderUrunKategorileri(); renderSiralar(); renderBloklar(); renderLibrary(); renderMods(); fillSettings(); refreshStats();
+    renderPages(); renderProducts(); renderBlogs(); renderBatches(); renderBahceler(); renderTanklar(); renderCoupons(); renderKampanyalar(); renderKategoriler(); renderUrunKategorileri(); renderSiralar(); renderBloklar(); renderLibrary(); renderBelgeler(); renderMods(); fillSettings(); refreshStats();
   }
   // Önce sunucu CMS'ini dene (canlı); yoksa yerel modda çalış
   fetch('/api/admin/config', { cache: 'no-store' })

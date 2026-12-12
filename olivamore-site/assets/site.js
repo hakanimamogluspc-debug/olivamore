@@ -2007,3 +2007,117 @@ window.omTarif = (function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', kur); else kur();
 })();
+
+/* ============================================================
+   Sertifikalar & ödüller (panel → Sertifika & Ödül)
+   Kalite sayfası (TR/EN) ve ana sayfadaki madalya şeridi panelde kaydedilen listeden çizilir.
+   Liste hiç kaydedilmemişse sayfadaki sabit içerik olduğu gibi kalır.
+   ============================================================ */
+(function () {
+  var kalite = document.querySelector('.quality-standard-list, .quality-award-grid');
+  var serit = document.querySelector('.odul-serit');
+  if (!kalite && !serit) return;
+  var EN = document.body.dataset.lang === 'en' || /-en(\.html)?$/.test(location.pathname);
+  var h = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  // Yalnız site içi yol veya https bağlantısı kabul edilir
+  var u = function (v) { v = String(v || '').trim(); return (/^https?:\/\//i.test(v) || /^[a-z0-9_\-./?=&%]+$/i.test(v)) && !/^javascript:/i.test(v) ? v : ''; };
+  var d = function (b, k) { return (EN ? (b[k + 'EN'] || b[k + 'TR']) : b[k + 'TR']) || ''; };
+  var boyut = function (b) { return b.en && b.boy ? ' width="' + (+b.en) + '" height="' + (+b.boy) + '"' : ''; };
+  var ok = ' <span aria-hidden="true">↗</span>';
+  var pdfLink = function (b, cls) {
+    if (!u(b.pdf)) return '';
+    return '<a class="' + cls + '" href="' + h(u(b.pdf)) + '" target="_blank" rel="noopener">' + h(d(b, 'pdfEtiket') || (EN ? 'Open certificate' : 'Belgeyi aç')) + ok + '</a>';
+  };
+  var odulAdi = function (b) { return [b.yarisma, b.yil, d(b, 'derece')].filter(Boolean).join(' '); };
+
+  function ciz(liste) {
+    var gor = liste.filter(function (b) { return b && b.gorunur !== false && u(b.gorsel); });
+    var tur = function (t) { return gor.filter(function (b) { return b.tur === t; }); };
+    var bolum = function (el, varMi) { var s = el && el.closest('section'); if (s) s.style.display = varMi ? '' : 'none'; };
+
+    // 01 · ISO standartları
+    var stdEl = document.querySelector('.quality-standard-list');
+    if (stdEl) {
+      var std = tur('standart');
+      stdEl.innerHTML = std.map(function (b, i) {
+        var kod = d(b, 'kod'), bas = d(b, 'baslik'), g = h(u(b.gorsel));
+        return '<article class="quality-standard' + (i % 2 ? ' quality-standard-reverse' : '') + '">' +
+          '<a class="quality-document" href="' + (u(b.pdf) ? h(u(b.pdf)) : g) + '" target="_blank" rel="noopener" aria-label="' + h((EN ? 'Open the ' : '') + kod + (EN ? ' certificate' : ' belgesini aç')) + '">' +
+          '<img src="' + g + '" alt="' + h('Olivamore ' + [kod, bas].filter(Boolean).join(' ') + (EN ? ' certificate' : ' belgesi')) + '" loading="lazy"' + boyut(b) + '>' +
+          '<span>' + (EN ? 'Enlarge certificate' : 'Belgeyi büyüt') + ' <b aria-hidden="true">↗</b></span></a>' +
+          '<div class="quality-copy">' + (kod ? '<span class="quality-code">' + h(kod) + '</span>' : '') + '<h3>' + h(bas) + '</h3>' +
+          (d(b, 'aciklama') ? '<p>' + h(d(b, 'aciklama')) + '</p>' : '') + pdfLink(b, 'quality-link') + '</div></article>';
+      }).join('');
+      bolum(stdEl, std.length);
+    }
+
+    // 02 · Analiz ve köken
+    var anEl = document.querySelector('.quality-proof-grid');
+    if (anEl) {
+      var an = tur('analiz');
+      anEl.innerHTML = an.map(function (b) {
+        var g = h(u(b.gorsel));
+        return '<article class="quality-proof-card"><a class="quality-proof-image" href="' + g + '" target="_blank" rel="noopener">' +
+          '<img src="' + g + '" alt="' + h(d(b, 'baslik')) + '" loading="lazy"' + boyut(b) + '></a><div>' +
+          (d(b, 'kod') ? '<span class="quality-code">' + h(d(b, 'kod')) + '</span>' : '') + '<h3>' + h(d(b, 'baslik')) + '</h3>' +
+          (d(b, 'aciklama') ? '<p>' + h(d(b, 'aciklama')) + '</p>' : '') + pdfLink(b, 'quality-link') + '</div></article>';
+      }).join('');
+      bolum(anEl, an.length);
+    }
+
+    // 03 · Çevre belgeleri (ilki mevcut bölümde, fazlası altına aynı düzende)
+    var cvBolum = document.querySelector('section.quality-zero');
+    if (cvBolum) {
+      var cv = tur('cevre');
+      var kutu = cvBolum.querySelector('.container');
+      var no = (cvBolum.querySelector('.kicker') && (cvBolum.querySelector('.kicker').textContent.match(/^\s*(\d+)/) || [])[1]) || '03';
+      var tek = cv.length <= 1; // tek belgede eski düzen aynen korunur (kap kutu ızgaranın kendisi)
+      kutu.innerHTML = cv.map(function (b, i) {
+        var g = h(u(b.gorsel)), hedef = u(b.pdf) ? h(u(b.pdf)) : g;
+        return (tek ? '' : '<div class="quality-zero-grid" style="padding:0;' + (i ? 'margin-top:56px;' : '') + '">') + '<a class="quality-zero-image" href="' + hedef + '" target="_blank" rel="noopener" aria-label="' + h(d(b, 'kod')) + '">' +
+          '<img src="' + g + '" alt="' + h('Olivamore ' + d(b, 'kod')) + '" loading="lazy"' + boyut(b) + '></a>' +
+          '<div class="quality-zero-copy"><div class="kicker">' + no + ' · ' + h(d(b, 'kod')) + '</div><h2>' + h(d(b, 'baslik')) + '</h2>' +
+          (d(b, 'aciklama') ? '<p>' + h(d(b, 'aciklama')) + '</p>' : '') +
+          '<a class="quality-link" href="' + hedef + '" target="_blank" rel="noopener">' + h(u(b.pdf) ? (d(b, 'pdfEtiket') || (EN ? 'Open certificate' : 'Belgeyi aç')) : (EN ? 'Enlarge certificate' : 'Belgeyi büyüt')) + ok + '</a></div>' + (tek ? '' : '</div>');
+      }).join('');
+      kutu.classList.toggle('quality-zero-grid', tek);
+      bolum(kutu, cv.length);
+    }
+
+    // 04 · Ödüller: görsel ızgarası + tablo
+    var od = tur('odul');
+    var izgara = document.querySelector('.quality-award-grid');
+    if (izgara) {
+      izgara.innerHTML = od.map(function (b) {
+        var g = h(u(b.gorsel)), ad = odulAdi(b) + ' — ' + d(b, 'urun');
+        if (b.gorunum === 'madalya') {
+          return '<a class="odul-madalya" href="' + g + '" target="_blank" rel="noopener"><img src="' + g + '" alt="' + h(ad) + '" loading="lazy"' + boyut(b) + '>' +
+            '<span>' + h([b.yarisma, b.yil].filter(Boolean).join(' ') + (d(b, 'derece') ? ' · ' + d(b, 'derece').replace(/\s*\(.*\)$/, '') : '')) + '<br><b>' + h(d(b, 'kisaUrun') || d(b, 'urun')) + '</b></span></a>';
+        }
+        return '<a href="' + (u(b.pdf) ? h(u(b.pdf)) : g) + '" target="_blank" rel="noopener"><img src="' + g + '" alt="' + h(ad) + '" loading="lazy"' + boyut(b) + '></a>';
+      }).join('');
+      var tb = document.querySelector('.quality-award-table tbody');
+      if (tb) tb.innerHTML = od.map(function (b) {
+        var kanit = [];
+        if (b.gorunum !== 'madalya') kanit.push('<a href="' + h(u(b.pdf) || u(b.gorsel)) + '" target="_blank" rel="noopener">' + (EN ? 'Certificate' : 'Sertifika') + '</a>');
+        if (u(b.link)) kanit.push('<a href="' + h(u(b.link)) + '" target="_blank" rel="noopener">' + (EN ? 'Official results' : 'Resmî sonuçlar') + '</a>');
+        return '<tr><td>' + h(b.yil) + '</td><td>' + h(b.yarisma) + '</td><td>' + h(d(b, 'urun')) + '</td><td>' + h(d(b, 'derece')) + '</td><td>' + (kanit.join(' · ') || '—') + '</td></tr>';
+      }).join('');
+      bolum(izgara, od.length);
+    }
+
+    // Ana sayfa madalya şeridi
+    if (serit) {
+      var sr = od.filter(function (b) { return b.anaSayfa; });
+      if (sr.length) {
+        serit.innerHTML = sr.map(function (b, i) {
+          return '<img' + (i ? ' loading="lazy" decoding="async"' : '') + ' src="' + h(u(b.seritGorsel) || u(b.gorsel)) + '" alt="' + h(odulAdi(b) + (EN ? ' medal' : ' madalyası')) + '" onerror="this.style.display=\'none\'">';
+        }).join('');
+        serit.style.display = '';
+      } else serit.style.display = 'none';
+    }
+  }
+
+  var metin = window.omConfigMetin || (window.omConfigMetin = fetch('/api/config', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : 'null'; }));
+  metin.then(function (t) { var c = JSON.parse(t); if (c && Array.isArray(c.belgeler)) ciz(c.belgeler); }).catch(function () { });
+})();
