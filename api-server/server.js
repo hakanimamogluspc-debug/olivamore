@@ -2199,7 +2199,6 @@ function urunSayfasiHazirla(en, id) {
     if (!tukendi) yerine(/(<button class="btn btn-dark"[^>]*id="sepet-btn"[^>]*>)[^<]*<\/button>/, '\u0001' + (en ? 'Add to Bag · ₺' : 'Sepete Ekle · ₺') + f + '</button>');
   }
   yerine(/(<small id="dp-birim"[^>]*>)<\/small>/, '\u0001' + h(birim) + '</small>');
-  if (p.role === 'serin' || p.role === 'ocak') yerine('<div class="cert" id="cert-itu" style="display:none;">', '<div class="cert" id="cert-itu">');
   return s;
 }
 /* ---------- sunucu ---------- */

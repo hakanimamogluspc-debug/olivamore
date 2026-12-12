@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-90 -90 1180 1180" role="img" aria-label="İyi Tarım Uygulamaları ile üretilmiştir">
+  <defs>
+    <path id="itu-ust" d="M 122,500 A 378,378 0 0 1 878,500"/>
+    <path id="itu-alt" d="M 88,500 A 412,412 0 0 0 912,500"/>
+  </defs>
+  <circle cx="500" cy="500" r="468" fill="none" stroke="#c0a360" stroke-width="9"/>
+  <circle cx="500" cy="500" r="338" fill="none" stroke="#c0a360" stroke-width="9"/>
+  <circle cx="500" cy="500" r="280" fill="#c0a360"/>
+  <circle cx="97" cy="500" r="14" fill="#c0a360"/>
+  <circle cx="903" cy="500" r="14" fill="#c0a360"/>
+  <text font-family="Montserrat, 'Arial Black', Arial, Helvetica, sans-serif" font-weight="800" font-size="64" fill="#c0a360">
+    <textPath href="#itu-ust" startOffset="50%" text-anchor="middle">İYİ TARIM UYGULAMALARI</textPath>
+  </text>
+  <text font-family="Montserrat, 'Arial Black', Arial, Helvetica, sans-serif" font-weight="800" font-size="60" fill="#938258">
+    <textPath href="#itu-alt" startOffset="50%" text-anchor="middle">İLE ÜRETİLMİŞTİR</textPath>
+  </text>
+  <!-- güneş -->
+  <circle cx="633" cy="358" r="32" fill="#fff"/>
+  <!-- filiz -->
+  <rect x="491" y="395" width="18" height="162" rx="9" fill="#fff"/>
+  <path d="M500,328 C470,348 466,392 500,414 C534,392 530,348 500,328 Z" fill="#fff"/>
+  <path d="M398,426 C440,414 480,432 494,474 C470,492 410,490 398,426 Z" fill="#fff"/>
+  <path d="M602,426 C560,414 520,432 506,474 C530,492 590,490 602,426 Z" fill="#fff"/>
+  <!-- tarla -->
+  <path d="M298,663 C350,610 420,578 500,573 C580,578 650,610 702,663 Z" fill="#fff"/>
+  <g stroke="#c0a360" stroke-width="15" stroke-linecap="round" fill="none">
+    <line x1="458" y1="570" x2="366" y2="655"/>
+    <line x1="478" y1="570" x2="433" y2="655"/>
+    <line x1="500" y1="570" x2="500" y2="655"/>
+    <line x1="522" y1="570" x2="567" y2="655"/>
+    <line x1="542" y1="570" x2="634" y2="655"/>
+  </g>
+</svg>
