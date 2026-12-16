@@ -300,9 +300,28 @@ function htmlDenMetin(html) {
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
 }
+/* ---------- E-posta açılma / tıklama ölçümü (kendi sunucumuzda; Resend/Brevo ayarı gerekmez) ----------
+   Açılma: e-postanın sonuna 1x1 görünmez görsel. Tıklama: linkler /api/e/t üzerinden asıl adrese yönlenir.
+   Alıcı e-posta adresi kaydedilmez; yalnız adresten türetilen kısa bir kod tutulur (tekil sayım için). */
+function izGizli() { const env = oku('env.json', {}); if (!env.gizli) { env.gizli = crypto.randomBytes(16).toString('hex'); yaz('env.json', env); } return env.gizli; }
+function izImza(x) { return crypto.createHmac('sha256', izGizli()).update('iz|' + x).digest('hex').slice(0, 16); }
+function aliciKod(eposta) { return crypto.createHmac('sha256', izGizli()).update('al|' + String(eposta).toLowerCase()).digest('hex').slice(0, 12); }
+function izliHtml(html, k, r) {
+  const site = SITE();
+  let h = String(html).replace(/(<(?:a|v:roundrect)\b[^>]*?\bhref=")(https?:\/\/[^"]+)(")/gi, (m, on, u, son) => {
+    const ham = u.replace(/&amp;/g, '&');
+    if (/\/api\/bulten-cik/.test(ham)) return m; // çıkış linki ölçülmez, doğrudan çalışır
+    return on + site + '/api/e/t?k=' + k + '&amp;r=' + r + '&amp;u=' + encodeURIComponent(ham) + '&amp;s=' + izImza(k + '|' + ham) + son;
+  });
+  const piksel = '<img src="' + site + '/api/e/a.gif?k=' + k + '&amp;r=' + r + '" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0;">';
+  return /<\/body>/i.test(h) ? h.replace(/<\/body>/i, piksel + '</body>') : h + piksel;
+}
+const IZ_BOT = /bot|crawl|spider|scanner|barracuda|proofpoint|mimecast|safelinks|urldefense|headless|python-requests|curl\//i;
+function epostaOlayYaz(o) { try { fs.appendFileSync(dosya('eposta-olaylar.jsonl'), JSON.stringify(Object.assign({ z: new Date().toISOString() }, o)) + '\n'); } catch (e) { } }
 /* Kampanyayı arka planda sırayla gönderir (servisi boğmamak için 150 ms arayla).
-   html verilirse hazır tasarım gönderilir; {{CIKIS_LINKI}} her alıcıya özel çıkış linkiyle değiştirilir. */
-function kampanyaArkaplan(aboneler, konu, metin, html) {
+   html verilirse hazır tasarım gönderilir; {{CIKIS_LINKI}} her alıcıya özel çıkış linkiyle değiştirilir.
+   k verilirse açılma/tıklama ölçülür. */
+function kampanyaArkaplan(aboneler, konu, metin, html, k) {
   const gorulen = {};
   const liste = aboneler.filter(a => { const e = String(a.eposta || '').toLowerCase(); if (!e || gorulen[e] || cikmisMi(e)) return false; gorulen[e] = 1; return true; });
   let i = 0;
@@ -312,10 +331,10 @@ function kampanyaArkaplan(aboneler, konu, metin, html) {
     const link = cikisLinki(e);
     if (html) {
       const h = html.split('{{CIKIS_LINKI}}').join(link);
-      epostaGonder(e, konu, htmlDenMetin(h), { html: h, basliklar: cikisBasliklari(e) });
+      epostaGonder(e, konu, htmlDenMetin(h), { html: k ? izliHtml(h, k, aliciKod(e)) : h, basliklar: cikisBasliklari(e) });
     } else {
-      epostaGonder(e, konu, metin +
-        '\n\n—\nBu e-postayı Olivamore bültenine kayıtlı olduğunuz için aldınız.\nListeden çıkmak için: ' + link, { basliklar: cikisBasliklari(e) });
+      const m = metin + '\n\n—\nBu e-postayı Olivamore bültenine kayıtlı olduğunuz için aldınız.\nListeden çıkmak için: ' + link;
+      epostaGonder(e, konu, m, { html: k ? izliHtml(epostaHtmlYap(konu, m), k, aliciKod(e)) : undefined, basliklar: cikisBasliklari(e) });
     }
     setTimeout(adim, 150);
   })();
@@ -2620,6 +2639,21 @@ const sunucu = http.createServer(async (req, res) => {
       return json(res, 200, { tamam: true });
     }
 
+    if (req.method === 'GET' && (yol === '/api/e/a.gif' || yol === '/api/e/t')) {
+      const u = new URL(req.url, 'http://x'), k = String(u.searchParams.get('k') || ''), rk = String(u.searchParams.get('r') || '');
+      const gecerli = /^k[a-z0-9]{4,15}$/.test(k) && /^[a-f0-9]{12}$/.test(rk);
+      const bot = IZ_BOT.test(String(req.headers['user-agent'] || ''));
+      if (yol === '/api/e/a.gif') {
+        if (gecerli && !bot) epostaOlayYaz({ k: k, r: rk, t: 'a' });
+        res.writeHead(200, { 'Content-Type': 'image/gif', 'Cache-Control': 'no-store, no-cache, must-revalidate, private', 'Pragma': 'no-cache' });
+        return res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
+      }
+      const hedef = String(u.searchParams.get('u') || ''), imza = String(u.searchParams.get('s') || '');
+      // İmza: yalnız bizim gönderdiğimiz linkler yönlendirilir (başkası bu adresi açık yönlendirici olarak kullanamaz)
+      if (!gecerli || !/^https:\/\//.test(hedef) || imza !== izImza(k + '|' + hedef)) { res.writeHead(302, { Location: SITE() + '/' }); return res.end(); }
+      if (!bot) epostaOlayYaz({ k: k, r: rk, t: 'c', u: hedef.slice(0, 500) });
+      res.writeHead(302, { Location: hedef, 'Cache-Control': 'no-store' }); return res.end();
+    }
     if ((req.method === 'GET' || req.method === 'POST') && yol === '/api/bulten-cik') {
       const u = new URL(req.url, 'http://x');
       const e = String(u.searchParams.get('e') || '').slice(0, 200);
@@ -3787,6 +3821,30 @@ const sunucu = http.createServer(async (req, res) => {
       yaz('otomasyon.json', mevcut);
       return json(res, 200, { tamam: true });
     }
+    if (req.method === 'GET' && yol === '/api/admin/eposta-istatistik') {
+      const ozet = {};
+      let satirlar = [];
+      try { satirlar = fs.readFileSync(dosya('eposta-olaylar.jsonl'), 'utf8').split('\n'); } catch (e) { }
+      satirlar.forEach(l => {
+        if (!l) return; let o; try { o = JSON.parse(l); } catch (e) { return; }
+        const x = ozet[o.k] = ozet[o.k] || { acan: {}, tiklayan: {}, tiklama: 0, linkler: {} };
+        x.acan[o.r] = 1; // tıklayan da açmış sayılır (görselleri kapalı istemciler)
+        if (o.t === 'c') {
+          x.tiklayan[o.r] = 1; x.tiklama++;
+          const lk = x.linkler[o.u] = x.linkler[o.u] || { tik: 0, kisi: {} }; lk.tik++; lk.kisi[o.r] = 1;
+        }
+      });
+      const cik = cikanlarListesi();
+      return json(res, 200, oku('kampanyalar.json', []).filter(k => k.id).map(k => {
+        const x = ozet[k.id] || { acan: {}, tiklayan: {}, tiklama: 0, linkler: {} };
+        const bas = Date.parse(k.tarih) || 0, son = bas + 7 * 86400000;
+        return {
+          id: k.id, acan: Object.keys(x.acan).length, tiklayan: Object.keys(x.tiklayan).length, tiklama: x.tiklama,
+          cikan: cik.filter(c => { const z = Date.parse(c.tarih) || 0; return z >= bas && z <= son; }).length,
+          linkler: Object.keys(x.linkler).map(u => ({ u: u, tik: x.linkler[u].tik, kisi: Object.keys(x.linkler[u].kisi).length })).sort((a, b) => b.kisi - a.kisi).slice(0, 15)
+        };
+      }));
+    }
     if (req.method === 'GET' && yol === '/api/admin/pazarlama') {
       const env = oku('env.json', {});
       return json(res, 200, {
@@ -3855,8 +3913,9 @@ const sunucu = http.createServer(async (req, res) => {
       const aboneler = segmentUyeleri(segment);
       if (!aboneler.length) return json(res, 400, { hata: 'Bu segmentte hiç alıcı yok.' });
       const kampanyalar = oku('kampanyalar.json', []);
-      const gidecek = kampanyaArkaplan(aboneler, konu, metin, html);
-      kampanyalar.unshift({ tarih: new Date().toISOString(), konu: konu, alici: gidecek, segment: segment, html: !!html });
+      const kid = 'k' + Date.now().toString(36);
+      const gidecek = kampanyaArkaplan(aboneler, konu, metin, html, kid);
+      kampanyalar.unshift({ id: kid, tarih: new Date().toISOString(), konu: konu, alici: gidecek, segment: segment, html: !!html });
       yaz('kampanyalar.json', kampanyalar.slice(0, 500));
       return json(res, 200, { tamam: true, alici: gidecek });
     }

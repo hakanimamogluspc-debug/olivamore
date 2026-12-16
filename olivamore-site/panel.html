@@ -3248,11 +3248,28 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         document.getElementById('mk-brevo-uyari').innerHTML = MK_BREVO ? '' :
           '<div class="note" style="border-color:#d97706;"><b>E-posta anahtarı yok:</b> Abone toplayabilirsin ama e-posta gönderilemez. Resend hesabı açıp (resend.com) olivamore.de alan adını doğrula, sonra API anahtarını sunucuda <code>env.json → resendKey</code> alanına gir.</div>';
         mkListe();
-        document.getElementById('mk-gecmis').innerHTML = MK_KAMPANYALAR.length ? MK_KAMPANYALAR.map(function (k) {
-          return '<div style="padding:8px 0;border-bottom:1px solid var(--line);"><b>' + esc(k.konu) + '</b><br><span style="color:var(--soft);font-size:.78rem;">' + fmtTarih(k.tarih) + ' · ' + k.alici + ' alıcı</span></div>';
-        }).join('') : '<p style="color:var(--soft);">Henüz kampanya gönderilmedi.</p>';
+        mkGecmisCiz({});
+        fetch('/api/admin/eposta-istatistik', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (l) { var m = {}; (l || []).forEach(function (x) { m[x.id] = x; }); mkGecmisCiz(m); }).catch(function () { });
       })
       .catch(function () { document.getElementById('mk-stats').innerHTML = ''; document.getElementById('mk-aboneler').innerHTML = '<p style="color:var(--soft);">Pazarlama verileri yalnız canlı sunucuda görünür.</p>'; });
+  }
+  /* Gönderilen kampanyalar: alıcı, açan, tıklayan, çıkan; en çok tıklanan linkler */
+  function mkGecmisCiz(ist) {
+    var host = document.getElementById('mk-gecmis'); if (!host) return;
+    var yz = function (a, b) { return b ? ' <span style="color:var(--soft);">(%' + Math.round(a * 100 / b) + ')</span>' : ''; };
+    var linkAd = function (u) { try { var x = new URL(u); var c = x.searchParams.get('utm_content'); return x.pathname.replace(/^\//, '') + (x.searchParams.get('id') ? '?id=' + x.searchParams.get('id') : '') + (c ? ' · ' + c : '') || '/'; } catch (e) { return u; } };
+    host.innerHTML = MK_KAMPANYALAR.length ? MK_KAMPANYALAR.map(function (k) {
+      var s = k.id ? ist[k.id] : null;
+      var olcum = !k.id ? '<span style="color:var(--soft);">ölçüm yok (ölçüm eklenmeden önce gönderildi)</span>'
+        : !s ? '<span style="color:var(--soft);">ölçüm yükleniyor…</span>'
+        : '<span><b>' + s.acan + '</b> açan' + yz(s.acan, k.alici) + ' · <b>' + s.tiklayan + '</b> tıklayan' + yz(s.tiklayan, k.alici) + ' · ' + s.tiklama + ' tıklama · ' + s.cikan + ' listeden çıkan</span>';
+      var linkler = s && s.linkler && s.linkler.length ? '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:.8rem;color:var(--gold);">Tıklanan linkler</summary><table class="wa-tbl"><thead><tr><th>Link</th><th>Kişi</th><th>Tıklama</th></tr></thead><tbody>' +
+        s.linkler.map(function (l) { return '<tr><td style="word-break:break-all;"><a href="' + esc(l.u) + '" target="_blank" rel="noopener">' + esc(linkAd(l.u)) + '</a></td><td>' + l.kisi + '</td><td>' + l.tik + '</td></tr>'; }).join('') + '</tbody></table></details>' : '';
+      return '<div style="padding:10px 0;border-bottom:1px solid var(--line);"><b>' + esc(k.konu) + '</b>' + (k.html ? ' <span style="font-size:.7rem;color:var(--soft);">HTML</span>' : '') +
+        '<br><span style="color:var(--soft);font-size:.78rem;">' + fmtTarih(k.tarih) + ' · ' + k.alici + ' alıcı</span><div style="font-size:.84rem;margin-top:4px;">' + olcum + '</div>' + linkler + '</div>';
+    }).join('') + '<p style="color:var(--soft);font-size:.76rem;margin-top:10px;">Açılma sayısı yaklaşık bir değerdir: iPhone Mail, gizlilik ayarı açık kullanıcılarda e-postayı otomatik açılmış gösterebilir; görselleri kapalı kullanıcılar tıklamadıkça açmamış görünür. Tıklama sayısı daha güvenilirdir.</p>'
+      : '<p style="color:var(--soft);">Henüz kampanya gönderilmedi.</p>';
   }
   window.segmentYukle = function () {
     fetch('/api/admin/segmentler').then(function (r) { return r.json(); }).then(function (v) {
