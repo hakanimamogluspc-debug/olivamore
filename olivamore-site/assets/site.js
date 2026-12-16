@@ -1683,6 +1683,7 @@ window.omMetaSatinDonus = function (no, imza) {
         p.textContent = metin;
         p.style.cssText = 'font-size:.9rem;color:#4A463F;margin:0 0 18px;line-height:1.55;';
         const form = document.createElement('form');
+        const popAcilis = Date.now(); // bot koruması: form açıldıktan sonra geçen süre sunucuya gider
         form.style.cssText = 'display:flex;gap:8px;';
         const inp = document.createElement('input');
         inp.type = 'email'; inp.required = true;
@@ -1706,7 +1707,7 @@ window.omMetaSatinDonus = function (no, imza) {
         form.addEventListener('submit', e => {
           e.preventDefault();
           btn.disabled = true;
-          fetch('/api/bulten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eposta: inp.value.trim(), kaynak: 'popup' }) })
+          fetch('/api/bulten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eposta: inp.value.trim(), kaynak: 'popup', sure: Date.now() - popAcilis }) })
             .then(r => r.json())
             .then(c => {
               if (c && c.tamam) {
@@ -1827,7 +1828,7 @@ window.omMetaSatinDonus = function (no, imza) {
             };
           } else {
             endpoint = '/api/bulten';
-            payload = { eposta: eposta, kaynak: document.body.dataset.page || '' };
+            payload = { eposta: eposta, kaynak: document.body.dataset.page || '', website: (form.querySelector('[name=website]') || {}).value || '', sure: Date.now() - acilis };
           }
           const response = await fetch(endpoint, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },

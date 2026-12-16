@@ -1256,6 +1256,15 @@ function rastgeleMi(t) {
   const kotu = k.filter(w => gecis(w) >= 3 || (w.length >= 12 && !/[aeıioöuüAEIİOÖUÜ]/.test(w)));
   return kotu.length / k.length > 0.5;
 }
+/* Bülten kaydı bot belirtileri (panelde "Şüphelileri seç" de aynı kuralları kullanır) */
+function bultenSupheli(eposta) {
+  const e = String(eposta || '').toLowerCase(), yerel = e.split('@')[0] || '', alan = e.split('@')[1] || '';
+  if ((yerel.match(/\./g) || []).length >= 3) return 'noktali-eposta';            // x.ulu.d.av.iz.0.8.6@gmail.com
+  if (/^[a-z]+\d{5,}$/.test(yerel)) return 'isim+uzun-sayi';                       // shannonolson498603@
+  if (/\.(edu|ac\.uk)$/.test(alan) && !/\.tr$/.test(alan)) return 'yabanci-okul';
+  return '';
+}
+const bultenIpGecmis = new Map();
 /* Sipariş / abonelik bot filtresi: rastgele ad, tuzak alan, çok hızlı gönderim, IP başına kart oturumu sıklığı */
 const odemeIpGecmis = new Map();
 function siparisBotMu(g, ad, eposta, ip, kart) {
@@ -2613,6 +2622,19 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === 'POST' && yol === '/api/bulten') {
       const g = await govde(req, 1);
       if (!epostaMi(g.eposta)) return json(res, 400, { hata: 'Geçerli bir e-posta gir.' });
+      // Bot koruması: tuzak alan dolu, form çok hızlı gönderilmiş, şüpheli adres veya aynı IP'den sık kayıt →
+      // botu uyarmamak için "tamam" denir ama kaydedilmez ve hoş geldin e-postası gitmez.
+      {
+        const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
+        const simdi = Date.now(), l = (bultenIpGecmis.get(ip) || []).filter(t => simdi - t < 3600000);
+        const neden = String(g.website || '').trim() ? 'tuzak-alan' : (g.sure !== undefined && Number(g.sure) < 2500) ? 'cok-hizli'
+          : bultenSupheli(g.eposta) || (l.length >= 3 ? 'ip-sik-kayit' : '');
+        l.push(simdi); bultenIpGecmis.set(ip, l); if (bultenIpGecmis.size > 5000) bultenIpGecmis.clear();
+        if (neden) {
+          try { fs.appendFileSync(dosya('bulten-red.jsonl'), JSON.stringify({ z: new Date().toISOString(), eposta: temiz(g.eposta, 200), neden: neden, kaynak: temiz(g.kaynak, 60) }) + '\n'); } catch (e) { }
+          return json(res, 200, { tamam: true });
+        }
+      }
       cikisSil(g.eposta); // kendi isteğiyle yeniden abone oldu
       const liste = oku('bulten.json', []);
       if (!liste.find(x => x.eposta === g.eposta)) {
@@ -3928,6 +3950,14 @@ const sunucu = http.createServer(async (req, res) => {
         yaz('bulten.json', liste.slice(0, 20000));
       }
       return json(res, 200, { tamam: true });
+    }
+    if (req.method === 'POST' && yol === '/api/admin/abone-sil-coklu') {
+      const g = await govde(req, 2);
+      const sil = {}; (Array.isArray(g.epostalar) ? g.epostalar : []).slice(0, 20000).forEach(e => { sil[String(e || '').toLowerCase()] = 1; });
+      const liste = oku('bulten.json', []);
+      const kalan = liste.filter(x => !sil[(x.eposta || '').toLowerCase()]);
+      yaz('bulten.json', kalan);
+      return json(res, 200, { tamam: true, silinen: liste.length - kalan.length });
     }
     if (req.method === 'POST' && yol === '/api/admin/abone-sil') {
       const g = await govde(req, 1);

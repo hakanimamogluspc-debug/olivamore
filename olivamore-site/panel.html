@@ -733,6 +733,11 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
               <button class="btn btn-ghost btn-sm" id="mk-ekle" type="button">+ Ekle</button>
               <button class="btn btn-outline btn-sm" id="mk-csv" type="button">⬇ CSV</button>
             </div>
+            <div class="row-actions" style="margin:0 0 8px;flex-wrap:wrap;align-items:center;">
+              <label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;font-size:.84rem;cursor:pointer;"><input type="checkbox" id="mk-hepsi"> Listelenenlerin tümü</label>
+              <button class="btn btn-ghost btn-sm" id="mk-supheli" type="button" title="Çok noktalı adresler (x.ulu.d.av@gmail.com), isim+uzun sayı (ad498603@), yabancı okul adresleri">Şüphelileri seç</button>
+              <button class="btn btn-danger btn-sm" id="mk-coklu-sil" type="button" disabled>Seçilenleri sil (0)</button>
+            </div>
             <div id="mk-aboneler" style="max-height:420px;overflow:auto;font-size:.85rem;"></div>
           </div>
           <div class="panel">
@@ -3222,12 +3227,31 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
 
   /* ================== PAZARLAMA ================== */
   var MK_ABONELER = [], MK_KAMPANYALAR = [], MK_BREVO = false;
+  /* Abone listesinde çoklu seçim (bot temizliği) */
+  var MK_SECILI = {};
+  function mkSupheli(e) {
+    e = String(e || '').toLowerCase(); var yerel = e.split('@')[0] || '', alan = e.split('@')[1] || '';
+    if ((yerel.match(/\./g) || []).length >= 3) return 'çok noktalı adres';
+    if (/^[a-z]+\d{5,}$/.test(yerel)) return 'isim + uzun sayı';
+    if (/\.(edu|ac\.uk)$/.test(alan) && !/\.tr$/.test(alan)) return 'yabancı okul adresi';
+    return '';
+  }
+  function mkSeciliSay() {
+    var n = Object.keys(MK_SECILI).length, b = document.getElementById('mk-coklu-sil');
+    b.textContent = 'Seçilenleri sil (' + n + ')'; b.disabled = !n;
+  }
   function mkListe() {
     var q = (document.getElementById('mk-ara').value || '').toLowerCase().trim();
     var liste = MK_ABONELER.filter(function (a) { return !q || (a.eposta || '').toLowerCase().indexOf(q) !== -1; });
+    var mevcut = {}; MK_ABONELER.forEach(function (a) { mevcut[(a.eposta || '').toLowerCase()] = 1; });
+    Object.keys(MK_SECILI).forEach(function (e) { if (!mevcut[e]) delete MK_SECILI[e]; });
+    document.getElementById('mk-hepsi').checked = liste.length > 0 && liste.every(function (a) { return MK_SECILI[(a.eposta || '').toLowerCase()]; });
+    mkSeciliSay();
     document.getElementById('mk-aboneler').innerHTML = liste.length ? liste.map(function (a) {
+      var e = (a.eposta || '').toLowerCase(), sp = mkSupheli(e);
       return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);">' +
-        '<span style="overflow:hidden;text-overflow:ellipsis;">' + esc(a.eposta) + '</span>' +
+        '<label style="display:flex;gap:8px;align-items:center;min-width:0;text-transform:none;letter-spacing:0;font-weight:400;font-size:.85rem;cursor:pointer;margin:0;"><input type="checkbox" class="mk-sec" data-eposta="' + esc(e) + '"' + (MK_SECILI[e] ? ' checked' : '') + '>' +
+        '<span style="overflow:hidden;text-overflow:ellipsis;">' + esc(a.eposta) + '</span>' + (sp ? '<span title="' + esc(sp) + '" style="font-size:.68rem;color:#b55;white-space:nowrap;">şüpheli</span>' : '') + '</label>' +
         '<span style="white-space:nowrap;color:var(--soft);font-size:.75rem;">' + (a.kaynak ? esc(a.kaynak) + ' · ' : '') + fmtTarih(a.tarih).split(' ')[0] +
         ' <button class="btn btn-ghost btn-sm mk-sil" data-eposta="' + esc(a.eposta) + '" type="button" style="padding:2px 8px;">✕</button></span></div>';
     }).join('') : '<p style="color:var(--soft);">Abone bulunamadı.</p>';
@@ -3479,6 +3503,34 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     fetch('/api/admin/abone-ekle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eposta: e }) })
       .then(function (r) { return r.json(); })
       .then(function (c) { if (c.hata) alert(c.hata); document.getElementById('mk-yeni').value = ''; renderMarketing(); });
+  });
+  document.getElementById('mk-aboneler').addEventListener('change', function (e) {
+    if (!e.target.classList.contains('mk-sec')) return;
+    var ep = e.target.dataset.eposta; if (e.target.checked) MK_SECILI[ep] = 1; else delete MK_SECILI[ep];
+    mkSeciliSay();
+  });
+  function mkListelenen() {
+    var q = (document.getElementById('mk-ara').value || '').toLowerCase().trim();
+    return MK_ABONELER.filter(function (a) { return !q || (a.eposta || '').toLowerCase().indexOf(q) !== -1; });
+  }
+  document.getElementById('mk-hepsi').addEventListener('change', function () {
+    var ac = this.checked; mkListelenen().forEach(function (a) { var e = (a.eposta || '').toLowerCase(); if (ac) MK_SECILI[e] = 1; else delete MK_SECILI[e]; });
+    mkListe();
+  });
+  document.getElementById('mk-supheli').addEventListener('click', function () {
+    var n = 0; MK_ABONELER.forEach(function (a) { var e = (a.eposta || '').toLowerCase(); if (mkSupheli(e)) { MK_SECILI[e] = 1; n++; } });
+    mkListe();
+    if (!n) alert('Şüpheli görünen adres bulunamadı.');
+    else alert(n + ' şüpheli adres seçildi. Silmeden önce listeye göz at; gerçek bir müşteri seçildiyse işaretini kaldır.');
+  });
+  document.getElementById('mk-coklu-sil').addEventListener('click', function () {
+    var l = Object.keys(MK_SECILI); if (!l.length) return;
+    if (!confirm(l.length + ' adres abone listesinden silinecek. Bu işlem geri alınamaz (CSV ile önce yedek alabilirsin). Devam edilsin mi?')) return;
+    var b = this; b.disabled = true; b.textContent = 'Siliniyor…';
+    fetch('/api/admin/abone-sil-coklu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ epostalar: l }) })
+      .then(function (r) { return r.json(); })
+      .then(function (c) { MK_SECILI = {}; if (c.hata) alert(c.hata); else alert(c.silinen + ' adres silindi.'); renderMarketing(); })
+      .catch(function () { alert('Silinemedi (bağlantı).'); mkSeciliSay(); });
   });
   document.getElementById('mk-aboneler').addEventListener('click', function (e) {
     if (!e.target.classList.contains('mk-sil')) return;
