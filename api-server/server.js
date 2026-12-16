@@ -268,17 +268,58 @@ function bultenImza(eposta) {
   return crypto.createHmac('sha256', env.gizli).update(String(eposta).toLowerCase()).digest('hex').slice(0, 20);
 }
 
-/* Kampanyayı arka planda sırayla gönderir (Brevo'yu boğmamak için 150 ms arayla) */
-function kampanyaArkaplan(aboneler, konu, metin) {
+/* Ticari ileti çıkış listesi (cikanlar.json): listeden çıkan adrese hangi segmentte olursa olsun
+   kampanya ve pazarlama otomasyonu e-postası gitmez. Sipariş/kargo gibi işlem e-postaları etkilenmez. */
+function cikanlarListesi() { return oku('cikanlar.json', []); }
+function cikmisMi(eposta) { const e = String(eposta || '').toLowerCase(); return !!e && cikanlarListesi().some(x => x.eposta === e); }
+function cikisKaydet(eposta, kaynak) {
+  const e = String(eposta || '').toLowerCase(); if (!e) return;
+  const l = cikanlarListesi(); if (l.some(x => x.eposta === e)) return;
+  l.unshift({ eposta: e, tarih: new Date().toISOString(), kaynak: kaynak || 'link' });
+  yaz('cikanlar.json', l.slice(0, 50000));
+}
+function cikisSil(eposta) {
+  const e = String(eposta || '').toLowerCase();
+  const l = cikanlarListesi(); const y = l.filter(x => x.eposta !== e);
+  if (y.length !== l.length) yaz('cikanlar.json', y);
+}
+function cikisLinki(eposta) { return SITE() + '/api/bulten-cik?e=' + encodeURIComponent(eposta) + '&t=' + bultenImza(eposta); }
+// E-posta istemcilerinin "Aboneliği iptal et" düğmesi için (Gmail/Yahoo toplu gönderici kuralları, RFC 8058)
+function cikisBasliklari(eposta) { return { 'List-Unsubscribe': '<' + cikisLinki(eposta) + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }; }
+/* HTML'den düz metin sürümü (HTML göstermeyen istemciler ve spam filtreleri için) */
+function htmlDenMetin(html) {
+  return String(html)
+    .replace(/<(head|style|script|title)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div>/gi, '')
+    .replace(/<img\b[^>]*alt="([^"]*)"[^>]*>/gi, '$1')
+    .replace(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (m, u, t) => { const y = t.replace(/<[^>]+>/g, '').trim(); return y ? y + ' (' + u + ')' : u; })
+    .replace(/<img\b[^>]*alt="([^"]*)"[^>]*>/gi, '$1')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|h[1-6]|li|table)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'")
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+}
+/* Kampanyayı arka planda sırayla gönderir (servisi boğmamak için 150 ms arayla).
+   html verilirse hazır tasarım gönderilir; {{CIKIS_LINKI}} her alıcıya özel çıkış linkiyle değiştirilir. */
+function kampanyaArkaplan(aboneler, konu, metin, html) {
+  const gorulen = {};
+  const liste = aboneler.filter(a => { const e = String(a.eposta || '').toLowerCase(); if (!e || gorulen[e] || cikmisMi(e)) return false; gorulen[e] = 1; return true; });
   let i = 0;
   (function adim() {
-    if (i >= aboneler.length) return;
-    const e = aboneler[i++].eposta;
-    const link = SITE() + '/api/bulten-cik?e=' + encodeURIComponent(e) + '&t=' + bultenImza(e);
-    epostaGonder(e, konu, metin +
-      '\n\n—\nBu e-postayı Olivamore bültenine kayıtlı olduğunuz için aldınız.\nListeden çıkmak için: ' + link);
+    if (i >= liste.length) return;
+    const e = liste[i++].eposta;
+    const link = cikisLinki(e);
+    if (html) {
+      const h = html.split('{{CIKIS_LINKI}}').join(link);
+      epostaGonder(e, konu, htmlDenMetin(h), { html: h, basliklar: cikisBasliklari(e) });
+    } else {
+      epostaGonder(e, konu, metin +
+        '\n\n—\nBu e-postayı Olivamore bültenine kayıtlı olduğunuz için aldınız.\nListeden çıkmak için: ' + link, { basliklar: cikisBasliklari(e) });
+    }
     setTimeout(adim, 150);
   })();
+  return liste.length;
 }
 
 /* ---------- kargo entegrasyonu (Yurtiçi SOAP + DHL MyDHL) ----------
@@ -966,8 +1007,9 @@ function aboneVeyaUye(eposta) {
   return oku('uyeler.json', []).some(u => u.eposta === e);
 }
 function otomasyonPosta(kime, konu, metin) {
-  const link = SITE() + '/api/bulten-cik?e=' + encodeURIComponent(kime) + '&t=' + bultenImza(kime);
-  epostaGonder(kime, konu, metin + '\n\n—\nBu e-postayı Olivamore ile paylaştığınız adrese gönderdik.\nBenzer e-postaları almamak için: ' + link);
+  if (cikmisMi(kime)) return; // listeden çıkmış: pazarlama otomasyonu gönderilmez
+  const link = cikisLinki(kime);
+  epostaGonder(kime, konu, metin + '\n\n—\nBu e-postayı Olivamore ile paylaştığınız adrese gönderdik.\nBenzer e-postaları almamak için: ' + link, { basliklar: cikisBasliklari(kime) });
 }
 function otomasyonCalistir() {
   if (!epostaServisiVar()) return;
@@ -1253,6 +1295,10 @@ function iletisimSpamPuan(g, k, ip) {
 
 /* ---------- Üye segmentleri (kampanya hedefleme) ---------- */
 function segmentUyeleri(ad) {
+  const gorulen = {};
+  return segmentUyeleriHam(ad).filter(a => { const e = String(a.eposta || '').toLowerCase(); if (!e || gorulen[e] || cikmisMi(e)) return false; gorulen[e] = 1; return true; });
+}
+function segmentUyeleriHam(ad) {
   const gecersizDurum = ['iptal', 'iade', 'odeme-bekliyor', 'odeme-basarisiz'];
   const siparisler = oku('siparisler.json', []).filter(s => gecersizDurum.indexOf(s.durum) === -1 && s.musteri && epostaMi(s.musteri.eposta));
   const musteriler = {};
@@ -2548,6 +2594,7 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === 'POST' && yol === '/api/bulten') {
       const g = await govde(req, 1);
       if (!epostaMi(g.eposta)) return json(res, 400, { hata: 'Geçerli bir e-posta gir.' });
+      cikisSil(g.eposta); // kendi isteğiyle yeniden abone oldu
       const liste = oku('bulten.json', []);
       if (!liste.find(x => x.eposta === g.eposta)) {
         liste.unshift({ tarih: new Date().toISOString(), eposta: temiz(g.eposta, 200), kaynak: temiz(g.kaynak, 60) });
@@ -2573,7 +2620,7 @@ const sunucu = http.createServer(async (req, res) => {
       return json(res, 200, { tamam: true });
     }
 
-    if (req.method === 'GET' && yol === '/api/bulten-cik') {
+    if ((req.method === 'GET' || req.method === 'POST') && yol === '/api/bulten-cik') {
       const u = new URL(req.url, 'http://x');
       const e = String(u.searchParams.get('e') || '').slice(0, 200);
       const t = String(u.searchParams.get('t') || '');
@@ -2586,7 +2633,8 @@ const sunucu = http.createServer(async (req, res) => {
       if (!epostaMi(e) || t !== bultenImza(e)) return res.end(govdeHtml('Bağlantı geçersiz veya süresi dolmuş.'));
       const liste = oku('bulten.json', []);
       yaz('bulten.json', liste.filter(x => (x.eposta || '').toLowerCase() !== e.toLowerCase()));
-      return res.end(govdeHtml('E-posta listemizden çıkarıldınız. Sizi yeniden aramızda görmek dileğiyle.'));
+      cikisKaydet(e, req.method === 'POST' ? 'tek-tik' : 'link');
+      return res.end(govdeHtml('E-posta listemizden çıkarıldınız; kampanya e-postaları artık gönderilmeyecek. Siparişlerinizle ilgili bilgilendirmeler gelmeye devam eder.'));
     }
 
     /* Ödeme dönüşü için sipariş özeti (Meta Purchase verisi). İmza zorunlu: sipariş no tahmin edilerek bilgi çekilemez. Kişisel veri dönmez. */
@@ -3747,24 +3795,37 @@ const sunucu = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'POST' && yol === '/api/admin/kampanya') {
-      const g = await govde(req, 1);
-      const konu = temiz(g.konu, 200), metin = temiz(g.metin, 20000);
-      if (!konu || !metin) return json(res, 400, { hata: 'Konu ve metin zorunlu.' });
+      const g = await govde(req, 2);
+      const konu = temiz(g.konu, 200);
+      let html = typeof g.html === 'string' ? g.html.trim() : '';
+      const metin = html ? '' : temiz(g.metin, 20000);
+      if (!konu || (!metin && !html)) return json(res, 400, { hata: 'Konu ve metin (veya HTML şablon) zorunlu.' });
+      if (html) {
+        if (html.length > 400000) return json(res, 400, { hata: 'HTML şablon en fazla 400 KB olabilir (görseller linkle verilmeli, gömülmemeli).' });
+        if (html.indexOf('{{CIKIS_LINKI}}') < 0) return json(res, 400, { hata: 'HTML şablonda {{CIKIS_LINKI}} yer tutucusu yok. Abonelikten çıkma linki zorunlu (6563 sayılı Kanun / KVKK).' });
+        html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+      }
       const env = oku('env.json', {});
       if (!epostaServisiVar()) return json(res, 400, { hata: 'E-posta API anahtarı girilmemiş (sunucuda env.json → resendKey). Anahtar olmadan e-posta gönderilemez.' });
       if (g.test) {
         if (!env.bildirimEposta) return json(res, 400, { hata: 'Test için env.json → bildirimEposta gerekli.' });
-        epostaGonder(env.bildirimEposta, '[TEST] ' + konu, metin + '\n\n—\n(Bu bir test gönderimidir; listeden çıkma linki gerçek gönderimde eklenir.)');
+        if (html) {
+          // Testte çıkış linki çalışmaz bir örnekle değiştirilir (yönetici yanlışlıkla listeden çıkmasın)
+          const h = html.split('{{CIKIS_LINKI}}').join(SITE() + '/api/bulten-cik?e=ornek%40ornek.com&t=test');
+          epostaGonder(env.bildirimEposta, '[TEST] ' + konu, htmlDenMetin(h), { html: h });
+        } else {
+          epostaGonder(env.bildirimEposta, '[TEST] ' + konu, metin + '\n\n—\n(Bu bir test gönderimidir; listeden çıkma linki gerçek gönderimde eklenir.)');
+        }
         return json(res, 200, { tamam: true, test: true, alici: env.bildirimEposta });
       }
       const segment = temiz(g.segment, 20) || 'aboneler';
       const aboneler = segmentUyeleri(segment);
       if (!aboneler.length) return json(res, 400, { hata: 'Bu segmentte hiç alıcı yok.' });
       const kampanyalar = oku('kampanyalar.json', []);
-      kampanyalar.unshift({ tarih: new Date().toISOString(), konu: konu, alici: aboneler.length, segment: segment });
+      const gidecek = kampanyaArkaplan(aboneler, konu, metin, html);
+      kampanyalar.unshift({ tarih: new Date().toISOString(), konu: konu, alici: gidecek, segment: segment, html: !!html });
       yaz('kampanyalar.json', kampanyalar.slice(0, 500));
-      kampanyaArkaplan(aboneler, konu, metin);
-      return json(res, 200, { tamam: true, alici: aboneler.length });
+      return json(res, 200, { tamam: true, alici: gidecek });
     }
     if (req.method === 'POST' && yol === '/api/admin/abone-ekle') {
       const g = await govde(req, 1);
@@ -4085,30 +4146,33 @@ function epostaHtmlYap(konu, metin, ozelSablon) {
 }
 
 // Herhangi bir alıcıya e-posta — Resend (öncelikli) veya Brevo (yedek)
-function epostaGonder(kime, konu, metin) {
+function epostaGonder(kime, konu, metin, ek) {
   const env = oku('env.json', {});
   if (!epostaMi(kime)) return;
+  ek = ek || {};
   const adres = SITE(), adresAd = SITE_AD();
   metin = String(metin).replace(/https:\/\/olivamore\.de/g, adres);
-  const html = epostaHtmlYap(konu, metin).replace(/https:\/\/olivamore\.de/g, adres).replace(/>olivamore\.de</g, '>' + adresAd + '<');
+  // ek.html: hazır tasarım (kampanya şablonu) olduğu gibi gönderilir; yoksa düz metin markalı şablona konur
+  const html = (ek.html || epostaHtmlYap(konu, metin)).replace(/https:\/\/olivamore\.de/g, adres).replace(/>olivamore\.de</g, '>' + adresAd + '<');
+  const basliklar = ek.basliklar && Object.keys(ek.basliklar).length ? ek.basliklar : null;
   const gonderen = env.gonderen || ('siparis@' + adresAd.replace(/^www\./, ''));
   let secenek, veri;
   if (env.resendKey) {
-    veri = JSON.stringify({
+    veri = JSON.stringify(Object.assign({
       from: 'Olivamore <' + gonderen + '>',
       to: [kime], subject: konu, text: metin, html: html,
       reply_to: env.yanitAdresi || 'info@olivamore.com'
-    });
+    }, basliklar ? { headers: basliklar } : {}));
     secenek = {
       hostname: 'api.resend.com', path: '/emails', method: 'POST',
       headers: { 'Authorization': 'Bearer ' + env.resendKey, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(veri) }
     };
   } else if (env.brevoKey) {
-    veri = JSON.stringify({
+    veri = JSON.stringify(Object.assign({
       sender: { name: 'Olivamore', email: gonderen },
       to: [{ email: kime }],
       subject: konu, textContent: metin, htmlContent: html
-    });
+    }, basliklar ? { headers: basliklar } : {}));
     secenek = {
       hostname: 'api.brevo.com', path: '/v3/smtp/email', method: 'POST',
       headers: { 'api-key': env.brevoKey, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(veri) }

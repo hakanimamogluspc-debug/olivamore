@@ -601,7 +601,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
 
     <!-- ============ PAZARLAMA ============ -->
     <section class="view" id="view-marketing">
-      <div class="note"><b>Pazarlama:</b> Aboneler sitedeki bülten formundan gelir. Her kampanya e-postasının altına otomatik "listeden çık" linki eklenir (KVKK). Önce kendine test göndermen tavsiye edilir.</div>
+      <div class="note"><b>Pazarlama:</b> Aboneler sitedeki bülten formundan gelir. Her kampanya e-postasının altına otomatik "listeden çık" linki eklenir (KVKK); listeden çıkan kişiye hiçbir segmentte kampanya gitmez. Önce kendine test göndermen tavsiye edilir.</div>
       <div id="mk-brevo-uyari"></div>
       <div class="stats" id="mk-stats"></div>
 
@@ -629,7 +629,18 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
           </div>
           <div class="row-actions" style="margin:0 0 10px;"><select id="mk-sablon-sec" style="max-width:280px;"><option value="">— Hazır şablondan yükle —</option></select><button type="button" class="btn btn-ghost btn-sm" id="mk-sablon-kaydet">Bu metni şablon olarak kaydet</button><button type="button" class="btn btn-ghost btn-sm" id="mk-onizle">Önizle</button></div>
           <div class="field"><label>Konu</label><input type="text" id="mk-konu" placeholder="Örn: Yeni hasat geldi — Club üyelerine %10"></div>
-          <div class="field"><label>Metin</label><textarea id="mk-metin" rows="8" placeholder="Merhaba,&#10;&#10;Yeni hasat zeytinyağlarımız..."></textarea></div>
+          <div class="field"><label>İçerik türü</label>
+            <div class="row-actions" style="margin:0;">
+              <label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;cursor:pointer;"><input type="radio" name="mk-tur" value="metin" checked> Düz metin (standart şablona konur)</label>
+              <label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;cursor:pointer;"><input type="radio" name="mk-tur" value="html"> Hazır HTML tasarım</label>
+            </div>
+          </div>
+          <div class="field" id="mk-metin-kutu"><label>Metin</label><textarea id="mk-metin" rows="8" placeholder="Merhaba,&#10;&#10;Yeni hasat zeytinyağlarımız..."></textarea></div>
+          <div class="field" id="mk-html-kutu" style="display:none;"><label>HTML e-posta dosyası</label>
+            <div class="row-actions" style="margin:0 0 8px;"><label class="btn btn-outline btn-sm" style="cursor:pointer;">HTML dosyası seç<input type="file" id="mk-html-dosya" accept=".html,.htm,text/html" style="display:none;"></label><span id="mk-html-ad" style="font-size:.85rem;color:var(--soft);">Dosya seçilmedi</span></div>
+            <div class="note" style="margin:0 0 8px;">Şablonda abonelikten çıkma linki için <code>{{CIKIS_LINKI}}</code> yazılı olmalı; gönderimde her alıcıya kendi çıkış linki konur. Listeden çıkanlara hiçbir segmentte kampanya gitmez. Görseller https:// linkiyle verilmeli.</div>
+            <iframe id="mk-html-onizleme" title="E-posta önizleme" style="width:100%;max-width:700px;height:620px;border:1px solid var(--line);border-radius:10px;background:#fff;display:none;"></iframe>
+          </div>
           <div class="row-actions">
             <button class="btn btn-ghost btn-sm" id="mk-test" type="button">Önce Bana Test Gönder</button>
             <button class="btn btn-dark btn-sm" id="mk-gonder" type="button">Tüm Abonelere Gönder</button>
@@ -3237,23 +3248,50 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       });
     }).catch(function () {});
   };
+  /* Hazır HTML tasarım: dosyadan okunur, önizlenir, kampanyayla gönderilir */
+  var MK_HTML = '';
+  function mkTur() { var r = document.querySelector('input[name="mk-tur"]:checked'); return r ? r.value : 'metin'; }
+  (function () {
+    var kutuM = document.getElementById('mk-metin-kutu'), kutuH = document.getElementById('mk-html-kutu');
+    if (!kutuH) return;
+    [].forEach.call(document.querySelectorAll('input[name="mk-tur"]'), function (r) {
+      r.addEventListener('change', function () { var h = mkTur() === 'html'; kutuH.style.display = h ? '' : 'none'; kutuM.style.display = h ? 'none' : ''; });
+    });
+    document.getElementById('mk-html-dosya').addEventListener('change', function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      if (f.size > 400 * 1024) { alert('HTML dosyası en fazla 400 KB olabilir. Görselleri dosyaya gömme, https:// linkiyle ver.'); this.value = ''; return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        MK_HTML = String(rd.result || '');
+        document.getElementById('mk-html-ad').textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' KB' + (MK_HTML.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok, gönderilemez' : ' · çıkış linki ✓');
+        var fr = document.getElementById('mk-html-onizleme'); fr.style.display = ''; fr.srcdoc = MK_HTML.replace(/<script[\s\S]*?<\/script>/gi, '');
+        var konu = document.getElementById('mk-konu');
+        var t = MK_HTML.match(/<title>([^<]*)<\/title>/i); if (t && !konu.value.trim()) konu.value = t[1].replace(/&amp;/g, '&').trim();
+      };
+      rd.readAsText(f, 'utf-8'); this.value = '';
+    });
+  })();
   function mkKampanya(test) {
     var konu = document.getElementById('mk-konu').value.trim();
-    var metin = document.getElementById('mk-metin').value.trim();
+    var htmlMod = mkTur() === 'html';
+    var metin = htmlMod ? '' : document.getElementById('mk-metin').value.trim();
     var durum = document.getElementById('mk-durum');
-    if (!konu || !metin) { durum.textContent = 'Konu ve metin zorunlu.'; return; }
+    if (htmlMod) {
+      if (!konu || !MK_HTML) { durum.textContent = 'Konu ve HTML dosyası zorunlu.'; return; }
+      if (MK_HTML.indexOf('{{CIKIS_LINKI}}') < 0) { durum.textContent = 'HTML şablonda {{CIKIS_LINKI}} yok; abonelikten çıkma linki olmadan gönderilemez.'; return; }
+    } else if (!konu || !metin) { durum.textContent = 'Konu ve metin zorunlu.'; return; }
     var segSecim = document.getElementById('mk-segment');
     var segment = segSecim ? segSecim.value : 'aboneler';
     var segAd = segSecim ? segSecim.options[segSecim.selectedIndex].text : 'aboneler';
     var segSayi = (window.SEGMENTLER && window.SEGMENTLER[segment] != null) ? window.SEGMENTLER[segment] + ' kişilik ' : '';
     if (!test && !confirm(segSayi + '"' + segAd + '" segmentine "' + konu + '" gönderilsin mi? Bu işlem geri alınamaz.')) return;
     durum.textContent = 'Gönderiliyor...';
-    fetch('/api/admin/kampanya', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ konu: konu, metin: metin, test: !!test, segment: segment }) })
+    fetch('/api/admin/kampanya', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(htmlMod ? { konu: konu, html: MK_HTML, test: !!test, segment: segment } : { konu: konu, metin: metin, test: !!test, segment: segment }) })
       .then(function (r) { return r.json(); })
       .then(function (c) {
         if (c.hata) { durum.textContent = c.hata; return; }
         durum.textContent = c.test ? 'Test gönderildi → ' + c.alici : c.alici + ' aboneye gönderim başladı (arka planda sürer).';
-        if (!c.test) { document.getElementById('mk-konu').value = ''; document.getElementById('mk-metin').value = ''; renderMarketing(); }
+        if (!c.test) { document.getElementById('mk-konu').value = ''; document.getElementById('mk-metin').value = ''; MK_HTML = ''; document.getElementById('mk-html-ad').textContent = 'Dosya seçilmedi'; document.getElementById('mk-html-onizleme').style.display = 'none'; renderMarketing(); }
       })
       .catch(function () { durum.textContent = 'Sunucuya ulaşılamadı.'; });
   }
