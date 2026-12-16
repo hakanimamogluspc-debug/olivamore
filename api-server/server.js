@@ -3794,6 +3794,37 @@ const sunucu = http.createServer(async (req, res) => {
         servis: env.resendKey ? 'Resend' : (env.brevoKey ? 'Brevo' : '')
       });
     }
+    /* HTML e-posta şablonları (panel > Pazarlama > E-posta Şablonu > HTML şablonlar). Ayrı dosyada tutulur; cms.json büyümez. */
+    if (req.method === 'GET' && yol === '/api/admin/html-sablonlar') {
+      return json(res, 200, oku('html-sablonlar.json', []).map(x => ({ id: x.id, ad: x.ad, konu: x.konu, boyut: (x.html || '').length, tarih: x.tarih, cikis: (x.html || '').indexOf('{{CIKIS_LINKI}}') >= 0 })));
+    }
+    if (req.method === 'GET' && yol === '/api/admin/html-sablon') {
+      const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '');
+      const x = oku('html-sablonlar.json', []).find(y => y.id === id);
+      return x ? json(res, 200, x) : json(res, 404, { hata: 'Şablon bulunamadı.' });
+    }
+    if (req.method === 'POST' && yol === '/api/admin/html-sablon') {
+      const g = await govde(req, 2);
+      const ad = temiz(g.ad, 120), konu = temiz(g.konu, 200);
+      let html = typeof g.html === 'string' ? g.html.trim() : '';
+      if (!ad) return json(res, 400, { hata: 'Şablona bir ad ver.' });
+      if (!html || !/<html|<table|<body/i.test(html)) return json(res, 400, { hata: 'Geçerli bir HTML e-posta dosyası seç.' });
+      if (html.length > 400000) return json(res, 400, { hata: 'HTML şablon en fazla 400 KB olabilir (görseller https:// linkiyle verilmeli, gömülmemeli).' });
+      if (html.indexOf('{{CIKIS_LINKI}}') < 0) return json(res, 400, { hata: 'Şablonda {{CIKIS_LINKI}} yok. Abonelikten çıkma linki olmayan şablon kaydedilemez.' });
+      html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+      const liste = oku('html-sablonlar.json', []);
+      let x = g.id ? liste.find(y => y.id === g.id) : null;
+      if (!x) { if (liste.length >= 50) return json(res, 400, { hata: 'En fazla 50 HTML şablon tutulabilir; eskilerden birini sil.' }); x = { id: 'h' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex') }; liste.unshift(x); }
+      Object.assign(x, { ad: ad, konu: konu, html: html, tarih: new Date().toISOString() });
+      yaz('html-sablonlar.json', liste);
+      return json(res, 200, { tamam: true, id: x.id });
+    }
+    if (req.method === 'POST' && yol === '/api/admin/html-sablon-sil') {
+      const g = await govde(req, 1);
+      const liste = oku('html-sablonlar.json', []);
+      yaz('html-sablonlar.json', liste.filter(y => y.id !== g.id));
+      return json(res, 200, { tamam: true });
+    }
     if (req.method === 'POST' && yol === '/api/admin/kampanya') {
       const g = await govde(req, 2);
       const konu = temiz(g.konu, 200);

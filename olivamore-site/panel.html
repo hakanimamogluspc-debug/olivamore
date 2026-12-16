@@ -637,7 +637,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
           </div>
           <div class="field" id="mk-metin-kutu"><label>Metin</label><textarea id="mk-metin" rows="8" placeholder="Merhaba,&#10;&#10;Yeni hasat zeytinyağlarımız..."></textarea></div>
           <div class="field" id="mk-html-kutu" style="display:none;"><label>HTML e-posta dosyası</label>
-            <div class="row-actions" style="margin:0 0 8px;"><label class="btn btn-outline btn-sm" style="cursor:pointer;">HTML dosyası seç<input type="file" id="mk-html-dosya" accept=".html,.htm,text/html" style="display:none;"></label><span id="mk-html-ad" style="font-size:.85rem;color:var(--soft);">Dosya seçilmedi</span></div>
+            <div class="row-actions" style="margin:0 0 8px;flex-wrap:wrap;"><select id="mk-html-sec" style="max-width:300px;"><option value="">— Kayıtlı HTML şablondan seç —</option></select><label class="btn btn-outline btn-sm" style="cursor:pointer;">veya dosya seç<input type="file" id="mk-html-dosya" accept=".html,.htm,text/html" style="display:none;"></label><button type="button" class="btn btn-ghost btn-sm" id="mk-html-kaydet" style="display:none;">Şablon olarak kaydet</button><span id="mk-html-ad" style="font-size:.85rem;color:var(--soft);">Dosya seçilmedi</span></div>
             <div class="note" style="margin:0 0 8px;">Şablonda abonelikten çıkma linki için <code>{{CIKIS_LINKI}}</code> yazılı olmalı; gönderimde her alıcıya kendi çıkış linki konur. Listeden çıkanlara hiçbir segmentte kampanya gitmez. Görseller https:// linkiyle verilmeli.</div>
             <iframe id="mk-html-onizleme" title="E-posta önizleme" style="width:100%;max-width:700px;height:620px;border:1px solid var(--line);border-radius:10px;background:#fff;display:none;"></iframe>
           </div>
@@ -675,6 +675,22 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
           <div class="desc">Kampanya Gönder ekranında tek tıkla yüklenen konu + metin şablonları (ör. yeni hasat, bayram, kargo gecikmesi). Kampanya ekranındaki "şablon olarak kaydet" de buraya ekler.</div>
           <div id="es-liste"></div>
           <button type="button" class="btn btn-outline btn-sm" id="es-yeni">+ Yeni şablon</button>
+        </div>
+        <div class="panel" id="hs-panel">
+          <h2>HTML e-posta şablonları</h2>
+          <div class="desc">Hazır tasarlanmış kampanya e-postaları (ör. 3 Al 2 Öde). Yüklediğin şablon hemen kaydedilir ("Kaydet ve Yayınla" gerekmez) ve Kampanya Gönder ekranında seçilebilir. Şablonda abonelikten çıkma linki için <code>{{CIKIS_LINKI}}</code> bulunmalı; görseller https:// linkiyle verilmeli.</div>
+          <div class="grid2">
+            <div class="field"><label>Şablon adı</label><input type="text" id="hs-ad" maxlength="120" placeholder="Örn: 3 Al 2 Öde · Aralık 2026"></div>
+            <div class="field"><label>E-posta konusu</label><input type="text" id="hs-konu" maxlength="200" placeholder="Dosyadaki başlıktan otomatik dolar"></div>
+          </div>
+          <div class="row-actions" style="margin-top:0;">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">HTML dosyası seç<input type="file" id="hs-dosya" accept=".html,.htm,text/html" style="display:none;"></label>
+            <span id="hs-dosya-ad" style="font-size:.85rem;color:var(--soft);">Dosya seçilmedi</span>
+            <button type="button" class="btn btn-dark btn-sm" id="hs-kaydet">Şablonu kaydet</button>
+            <span id="hs-durum" style="font-size:.85rem;color:var(--soft);"></span>
+          </div>
+          <div id="hs-liste" style="margin-top:14px;"></div>
+          <iframe id="hs-onizleme" title="HTML şablon önizleme" style="width:100%;max-width:700px;height:720px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:12px;display:none;"></iframe>
         </div>
       </div>
       <div class="sg-pane" data-sg="otomasyon" hidden>
@@ -3261,15 +3277,109 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       var f = this.files && this.files[0]; if (!f) return;
       if (f.size > 400 * 1024) { alert('HTML dosyası en fazla 400 KB olabilir. Görselleri dosyaya gömme, https:// linkiyle ver.'); this.value = ''; return; }
       var rd = new FileReader();
+      rd.onload = function () { mkHtmlYukle(String(rd.result || ''), f.name, '', true); document.getElementById('mk-html-sec').value = ''; };
+      rd.readAsText(f, 'utf-8'); this.value = '';
+    });
+    document.getElementById('mk-html-sec').addEventListener('change', function () {
+      var id = this.value; if (!id) return;
+      hsGetir(id, function (x) { mkHtmlYukle(x.html, x.ad, x.konu, false); });
+    });
+    document.getElementById('mk-html-kaydet').addEventListener('click', function () {
+      if (!MK_HTML) return;
+      var ad = prompt('Şablon adı:', document.getElementById('mk-konu').value.trim()); if (!ad) return;
+      hsKaydet({ ad: ad, konu: document.getElementById('mk-konu').value.trim(), html: MK_HTML }, function (j) {
+        document.getElementById('mk-html-kaydet').style.display = 'none';
+        document.getElementById('mk-html-ad').textContent = ad + ' · şablonlara kaydedildi ✓';
+        hsListe(function () { document.getElementById('mk-html-sec').value = j.id; });
+      });
+    });
+  })();
+  /* Kampanya ekranına HTML yükler (dosyadan veya kayıtlı şablondan) */
+  function mkHtmlYukle(html, etiket, konuVar, dosyadan) {
+    MK_HTML = String(html || '');
+    document.getElementById('mk-html-ad').textContent = etiket + ' · ' + Math.round(MK_HTML.length / 1024) + ' KB' + (MK_HTML.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok, gönderilemez' : ' · çıkış linki ✓');
+    var fr = document.getElementById('mk-html-onizleme'); fr.style.display = ''; fr.srcdoc = MK_HTML.replace(/<script[\s\S]*?<\/script>/gi, '');
+    var konu = document.getElementById('mk-konu');
+    var t = MK_HTML.match(/<title>([^<]*)<\/title>/i);
+    if (konuVar) konu.value = konuVar; else if (t && !konu.value.trim()) konu.value = t[1].replace(/&amp;/g, '&').trim();
+    document.getElementById('mk-html-kaydet').style.display = dosyadan ? '' : 'none';
+  }
+  /* ---- HTML şablon kütüphanesi (sunucuda html-sablonlar.json) ---- */
+  var HS_LISTE = [], HS_DOSYA = '';
+  function hsGetir(id, cb) {
+    fetch('/api/admin/html-sablon?id=' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (x) { if (x.hata) { alert(x.hata); return; } cb(x); }).catch(function () { alert('Şablon alınamadı.'); });
+  }
+  function hsKaydet(veri, cb) {
+    fetch('/api/admin/html-sablon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(veri) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.hata) { alert(j.hata); return; } cb(j); })
+      .catch(function () { alert('Kaydedilemedi (bağlantı).'); });
+  }
+  function hsListe(sonra) {
+    fetch('/api/admin/html-sablonlar', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : []; }).then(function (l) {
+      HS_LISTE = Array.isArray(l) ? l : [];
+      var sec = document.getElementById('mk-html-sec');
+      if (sec) { var v = sec.value; sec.innerHTML = '<option value="">— Kayıtlı HTML şablondan seç —</option>' + HS_LISTE.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.ad) + '</option>'; }).join(''); sec.value = v; }
+      var host = document.getElementById('hs-liste'); if (!host) return;
+      host.innerHTML = HS_LISTE.length ? '<table class="wa-tbl" style="width:100%;font-size:.88rem;"><thead><tr><th style="text-align:left;">Şablon</th><th style="text-align:left;">Konu</th><th>Boyut</th><th>Güncelleme</th><th></th></tr></thead><tbody>' + HS_LISTE.map(function (x) {
+        return '<tr data-id="' + esc(x.id) + '"><td><b>' + esc(x.ad) + '</b>' + (x.cikis ? '' : ' <span style="color:#b55;">çıkış linki yok</span>') + '</td><td>' + esc(x.konu || '') + '</td><td style="text-align:center;">' + Math.round((x.boyut || 0) / 1024) + ' KB</td><td style="text-align:center;">' + (x.tarih ? new Date(x.tarih).toLocaleDateString('tr-TR') : '') + '</td>' +
+          '<td style="text-align:right;white-space:nowrap;"><button type="button" class="btn btn-ghost btn-sm hs-onizle">Önizle</button> <button type="button" class="btn btn-dark btn-sm hs-kullan">Kampanyada kullan</button> <button type="button" class="btn btn-ghost btn-sm hs-indir">İndir</button> <button type="button" class="btn btn-danger btn-sm hs-sil">Sil</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<p style="color:var(--soft);">Henüz HTML şablon yok. Yukarıdan bir dosya seçip kaydet.</p>';
+      if (sonra) sonra();
+    }).catch(function () { });
+  }
+  (function () {
+    var p = document.getElementById('hs-panel'); if (!p) return;
+    document.getElementById('hs-dosya').addEventListener('change', function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      if (f.size > 400 * 1024) { alert('HTML dosyası en fazla 400 KB olabilir.'); this.value = ''; return; }
+      var rd = new FileReader();
       rd.onload = function () {
-        MK_HTML = String(rd.result || '');
-        document.getElementById('mk-html-ad').textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' KB' + (MK_HTML.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok, gönderilemez' : ' · çıkış linki ✓');
-        var fr = document.getElementById('mk-html-onizleme'); fr.style.display = ''; fr.srcdoc = MK_HTML.replace(/<script[\s\S]*?<\/script>/gi, '');
-        var konu = document.getElementById('mk-konu');
-        var t = MK_HTML.match(/<title>([^<]*)<\/title>/i); if (t && !konu.value.trim()) konu.value = t[1].replace(/&amp;/g, '&').trim();
+        HS_DOSYA = String(rd.result || '');
+        document.getElementById('hs-dosya-ad').textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' KB' + (HS_DOSYA.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok' : ' · çıkış linki ✓');
+        var t = HS_DOSYA.match(/<title>([^<]*)<\/title>/i);
+        if (t && !document.getElementById('hs-konu').value.trim()) document.getElementById('hs-konu').value = t[1].replace(/&amp;/g, '&').trim();
+        if (!document.getElementById('hs-ad').value.trim()) document.getElementById('hs-ad').value = f.name.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ');
+        var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = HS_DOSYA.replace(/<script[\s\S]*?<\/script>/gi, '');
       };
       rd.readAsText(f, 'utf-8'); this.value = '';
     });
+    document.getElementById('hs-kaydet').addEventListener('click', function () {
+      var ad = document.getElementById('hs-ad').value.trim(), konu = document.getElementById('hs-konu').value.trim(), durum = document.getElementById('hs-durum');
+      if (!HS_DOSYA) { durum.textContent = 'Önce bir HTML dosyası seç.'; return; }
+      if (!ad) { durum.textContent = 'Şablona bir ad ver.'; return; }
+      durum.textContent = 'Kaydediliyor…';
+      hsKaydet({ ad: ad, konu: konu, html: HS_DOSYA }, function () {
+        durum.textContent = 'Kaydedildi ✓'; HS_DOSYA = '';
+        document.getElementById('hs-ad').value = ''; document.getElementById('hs-konu').value = ''; document.getElementById('hs-dosya-ad').textContent = 'Dosya seçilmedi';
+        hsListe();
+      });
+    });
+    document.getElementById('hs-liste').addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-id]'); if (!tr) return; var id = tr.dataset.id;
+      var x = HS_LISTE.find(function (y) { return y.id === id; }) || {};
+      if (e.target.classList.contains('hs-onizle')) {
+        hsGetir(id, function (t) { var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = t.html; fr.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      } else if (e.target.classList.contains('hs-kullan')) {
+        hsGetir(id, function (t) {
+          var sekme = document.querySelector('.sg-tab[data-sg="kampanya"]'); if (sekme) sekme.click();
+          var rd = document.querySelector('input[name="mk-tur"][value="html"]'); rd.checked = true; rd.dispatchEvent(new Event('change'));
+          document.getElementById('mk-html-sec').value = id;
+          mkHtmlYukle(t.html, t.ad, t.konu, false);
+          window.scrollTo(0, 0);
+        });
+      } else if (e.target.classList.contains('hs-indir')) {
+        hsGetir(id, function (t) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t.html], { type: 'text/html' }));
+          a.download = (t.ad || 'sablon').replace(/[^\wğüşıöçĞÜŞİÖÇ -]/g, '').trim().replace(/\s+/g, '-') + '.html'; document.body.appendChild(a); a.click(); a.remove();
+        });
+      } else if (e.target.classList.contains('hs-sil')) {
+        if (!confirm('"' + (x.ad || 'Şablon') + '" silinsin mi?')) return;
+        fetch('/api/admin/html-sablon-sil', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id }) }).then(function () { hsListe(); });
+      }
+    });
+    var sm = document.querySelector('[data-view="marketing"]'); if (sm) sm.addEventListener('click', function () { hsListe(); });
+    hsListe();
   })();
   function mkKampanya(test) {
     var konu = document.getElementById('mk-konu').value.trim();
