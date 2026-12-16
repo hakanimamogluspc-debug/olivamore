@@ -2630,6 +2630,8 @@ const sunucu = http.createServer(async (req, res) => {
         '<h2 style="letter-spacing:.2em;">OLIVAMORE</h2><p>' + mesaj + '</p>' +
         '<p><a href="' + SITE() + '/" style="color:#BFA25D;">' + SITE_AD() + '</a></p></body></html>';
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      // Panel önizlemesi ve test gönderimindeki örnek link: kimseyi listeden çıkarmaz
+      if (u.searchParams.get('onizleme')) return res.end(govdeHtml('Bu bir önizleme / test bağlantısıdır. Gerçek gönderimde bu link alıcının kendi çıkış linkidir ve tıklayanı e-posta listesinden çıkarır.'));
       if (!epostaMi(e) || t !== bultenImza(e)) return res.end(govdeHtml('Bağlantı geçersiz veya süresi dolmuş.'));
       const liste = oku('bulten.json', []);
       yaz('bulten.json', liste.filter(x => (x.eposta || '').toLowerCase() !== e.toLowerCase()));
@@ -3842,7 +3844,7 @@ const sunucu = http.createServer(async (req, res) => {
         if (!env.bildirimEposta) return json(res, 400, { hata: 'Test için env.json → bildirimEposta gerekli.' });
         if (html) {
           // Testte çıkış linki çalışmaz bir örnekle değiştirilir (yönetici yanlışlıkla listeden çıkmasın)
-          const h = html.split('{{CIKIS_LINKI}}').join(SITE() + '/api/bulten-cik?e=ornek%40ornek.com&t=test');
+          const h = html.split('{{CIKIS_LINKI}}').join(SITE() + '/api/bulten-cik?onizleme=1');
           epostaGonder(env.bildirimEposta, '[TEST] ' + konu, htmlDenMetin(h), { html: h });
         } else {
           epostaGonder(env.bildirimEposta, '[TEST] ' + konu, metin + '\n\n—\n(Bu bir test gönderimidir; listeden çıkma linki gerçek gönderimde eklenir.)');

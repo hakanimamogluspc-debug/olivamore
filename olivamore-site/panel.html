@@ -3294,11 +3294,18 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       });
     });
   })();
+  /* Önizlemede çıkış yer tutucusu tıklanabilir bir örnek linke çevrilir; linkler yeni sekmede açılır.
+     Gerçek gönderimde sunucu {{CIKIS_LINKI}} yerine her alıcının kendi çıkış linkini koyar. */
+  function hsOnizlemeHtml(h) {
+    return String(h || '').replace(/<script[\s\S]*?<\/script>/gi, '')
+      .split('{{CIKIS_LINKI}}').join(location.origin + '/api/bulten-cik?onizleme=1')
+      .replace(/<head>/i, '<head><base target="_blank">');
+  }
   /* Kampanya ekranına HTML yükler (dosyadan veya kayıtlı şablondan) */
   function mkHtmlYukle(html, etiket, konuVar, dosyadan) {
     MK_HTML = String(html || '');
     document.getElementById('mk-html-ad').textContent = etiket + ' · ' + Math.round(MK_HTML.length / 1024) + ' KB' + (MK_HTML.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok, gönderilemez' : ' · çıkış linki ✓');
-    var fr = document.getElementById('mk-html-onizleme'); fr.style.display = ''; fr.srcdoc = MK_HTML.replace(/<script[\s\S]*?<\/script>/gi, '');
+    var fr = document.getElementById('mk-html-onizleme'); fr.style.display = ''; fr.srcdoc = hsOnizlemeHtml(MK_HTML);
     var konu = document.getElementById('mk-konu');
     var t = MK_HTML.match(/<title>([^<]*)<\/title>/i);
     if (konuVar) konu.value = konuVar; else if (t && !konu.value.trim()) konu.value = t[1].replace(/&amp;/g, '&').trim();
@@ -3340,7 +3347,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         var t = HS_DOSYA.match(/<title>([^<]*)<\/title>/i);
         if (t && !document.getElementById('hs-konu').value.trim()) document.getElementById('hs-konu').value = t[1].replace(/&amp;/g, '&').trim();
         if (!document.getElementById('hs-ad').value.trim()) document.getElementById('hs-ad').value = f.name.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ');
-        var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = HS_DOSYA.replace(/<script[\s\S]*?<\/script>/gi, '');
+        var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = hsOnizlemeHtml(HS_DOSYA);
       };
       rd.readAsText(f, 'utf-8'); this.value = '';
     });
@@ -3359,7 +3366,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       var tr = e.target.closest('tr[data-id]'); if (!tr) return; var id = tr.dataset.id;
       var x = HS_LISTE.find(function (y) { return y.id === id; }) || {};
       if (e.target.classList.contains('hs-onizle')) {
-        hsGetir(id, function (t) { var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = t.html; fr.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        hsGetir(id, function (t) { var fr = document.getElementById('hs-onizleme'); fr.style.display = ''; fr.srcdoc = hsOnizlemeHtml(t.html); fr.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
       } else if (e.target.classList.contains('hs-kullan')) {
         hsGetir(id, function (t) {
           var sekme = document.querySelector('.sg-tab[data-sg="kampanya"]'); if (sekme) sekme.click();
