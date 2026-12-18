@@ -459,13 +459,13 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
           <input type="text" id="ord-ara" placeholder="Sipariş no, ad, e-posta ara..." style="max-width:260px;">
           <button class="btn btn-ghost btn-sm" id="ord-yenile" type="button">↻ Yenile</button>
           <button class="btn btn-outline btn-sm" id="ord-csv" type="button">⬇ Excel'e Aktar (CSV)</button>
-          <button class="btn btn-gold btn-sm" id="ord-kartlar" type="button" title="Yeni / hazırlanıyor durumundaki ve kartı henüz basılmamış siparişlerin teşekkür kartlarını A5 olarak tek seferde basar">💌 Basılmamış kartlar</button>
+          <button class="btn btn-gold btn-sm" id="ord-kartlar" type="button" title="Yeni / hazırlanıyor durumundaki ve kartı henüz basılmamış siparişlerin teşekkür kartlarını A4 sayfaya ikişer ikişer basar">💌 Basılmamış kartlar</button>
           <button class="btn btn-dark btn-sm" id="ms-ac" type="button" style="margin-left:auto;">+ Manuel Sipariş</button>
         </div>
       </div>
       <details class="panel" id="sk-panel" style="margin-bottom:16px;">
         <summary style="cursor:pointer;font-weight:600;">💌 Teşekkür kartı ayarları <span style="font-weight:400;color:var(--soft);font-size:.82rem;">— her siparişe müşterinin adına özel A5 kart</span></summary>
-        <div class="desc" style="margin-top:10px;">Kart A5 dikey basılır; yel değirmeni çizimi altta, müşterinin adı el yazısı stilinde. Metni burada değiştirebilirsin; boş satır paragraf ayırır. Değişiklik "Kaydet ve Yayınla"dan sonra geçerli olur. Sipariş satırındaki <b>💌 Kart</b> tek kart, üstteki <b>Basılmamış kartlar</b> günün kartlarını toplu basar. Yazdırma penceresinde kâğıt boyutunu <b>A5</b>, kenar boşluğunu <b>Yok</b>, ölçeği <b>%100</b> seç.</div>
+        <div class="desc" style="margin-top:10px;">Kartlar A4 yatay sayfaya yan yana 2 adet (her biri A5) basılır; sayfanın üst ve alt kenarındaki ortadaki kısa çizgiden ikiye kesilir. Yel değirmeni çizimi altta, müşterinin adı el yazısı stilinde. Metni burada değiştirebilirsin; boş satır paragraf ayırır. Değişiklik "Kaydet ve Yayınla"dan sonra geçerli olur. Sipariş satırındaki <b>💌 Kart</b> tek kart, üstteki <b>Basılmamış kartlar</b> günün kartlarını toplu basar. Yazdırma penceresinde kâğıt boyutunu <b>A4</b>, yönü <b>Yatay</b>, kenar boşluğunu <b>Yok</b>, ölçeği <b>%100</b> seç.</div>
         <div class="grid3">
           <div class="field"><label>Hitap</label><input type="text" id="sk-hitap" maxlength="40" placeholder="Sayın"></div>
           <div class="field"><label>Kapanış</label><input type="text" id="sk-kapanis" maxlength="60" placeholder="Saygılarımızla,"></div>
@@ -5102,7 +5102,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     document.getElementById('ord-kartlar').addEventListener('click', function () {
       var n = (typeof ORD_LISTE !== 'undefined' ? ORD_LISTE : []).filter(function (s) { return (s.durum === 'yeni' || s.durum === 'hazırlanıyor') && !s.kartBasildi && s.kaynak !== 'wordpress'; }).length;
       if (!n) { alert('Basılmamış kart yok. (Yeni veya hazırlanıyor durumundaki siparişlerin kartları basılmış.)'); return; }
-      if (!confirm(n + ' siparişin teşekkür kartı A5 olarak basılacak ve "basıldı" işaretlenecek. Devam edilsin mi?')) return;
+      if (!confirm(n + ' siparişin teşekkür kartı A4 sayfalara ikişer basılacak ve "basıldı" işaretlenecek. Devam edilsin mi?')) return;
       skAc('basilmamis=1');
     });
   })();

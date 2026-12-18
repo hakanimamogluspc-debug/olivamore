@@ -908,21 +908,30 @@ function siparisKartHtml(siparisler, yazdir) {
       '<p class="imza">' + k(A.kapanis) + ' <b>' + k(A.imza) + '</b></p></div>' +
       '<img class="cizim" src="' + site + '/assets/img/kart/yel-degirmeni.png" alt="">' +
       '<div class="no">' + k(s.no || '') + '</div></section>';
-  }).join('');
+  });
+  // A4 yatay sayfaya yan yana 2 kart (her biri 148,5 × 210 mm); ortadan kesilir. Tek kart kalırsa sağ yarı boş kalır.
+  let sayfalar = '';
+  for (let i = 0; i < kartlar.length; i += 2) {
+    sayfalar += '<div class="sayfa">' + kartlar[i] + (kartlar[i + 1] || '<section class="kart bos"></section>') +
+      '<i class="kesim ust"></i><i class="kesim alt"></i></div>';
+  }
   return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Sipariş kartı' + (siparisler.length === 1 ? ' ' + k(siparisler[0].no) : 'ları (' + siparisler.length + ')') + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=' + encodeURIComponent(isimFont).replace(/%20/g, '+') + '&family=Hind:wght@400;600&display=swap" rel="stylesheet">' +
-    '<style>' + gomuluFont + '@page{size:A5 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}' +
+    '<style>' + gomuluFont + '@page{size:A4 landscape;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}' +
     'body{background:#e9e6df;font-family:Hind,"Segoe UI",Arial,sans-serif;color:#2b2925;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    '.kart{position:relative;width:148mm;height:210mm;margin:8mm auto;background:' + (A.zemin ? '#efe9dd' : '#fff') + ';overflow:hidden;page-break-after:always;break-after:page;box-shadow:0 4px 18px rgba(0,0,0,.12)}' +
-    '.kart:last-child{page-break-after:auto;break-after:auto}' +
+    '.sayfa{position:relative;display:flex;width:297mm;height:210mm;margin:8mm auto;background:#fff;overflow:hidden;page-break-after:always;break-after:page;box-shadow:0 4px 18px rgba(0,0,0,.12)}' +
+    '.sayfa:last-child{page-break-after:auto;break-after:auto}' +
+    '.kart{position:relative;flex:0 0 148.5mm;width:148.5mm;height:210mm;background:' + (A.zemin ? '#efe9dd' : '#fff') + ';overflow:hidden}' +
+    '.kart.bos{background:#fff}' +
+    '.kesim{position:absolute;left:148.5mm;width:0;height:6mm;border-left:.2mm solid #9a948a;z-index:5}.kesim.ust{top:0}.kesim.alt{bottom:0}' +
     '.yazi{position:relative;z-index:2;padding:17mm 13mm 0;text-align:center;font-size:11.3pt;line-height:1.62}' +
     '.yazi p{margin:0 0 5.2mm}.hitap{margin-bottom:6mm!important;font-size:11.5pt}' +
     '.ad{font-family:"' + isimFont + '",cursive;font-size:' + isimBoyut + 'pt;line-height:1.1;white-space:nowrap}' +
     '.imza{margin-top:6mm!important}.imza b{font-weight:600}' +
-    '.cizim{position:absolute;z-index:1;left:0;right:0;bottom:0;width:148mm;height:auto;opacity:.8;' +
+    '.cizim{position:absolute;z-index:1;left:0;right:0;bottom:0;width:148.5mm;height:auto;opacity:.8;' +
     '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 30%);mask-image:linear-gradient(to bottom,transparent 0,#000 30%)}' +
     '.no{position:absolute;z-index:3;right:5mm;bottom:2.5mm;font-size:5.5pt;color:#b9b3a7;letter-spacing:.08em}' +
-    '@media print{body{background:none}.kart{margin:0;box-shadow:none}}</style></head><body>' + kartlar +
+    '@media print{body{background:none}.sayfa{margin:0;box-shadow:none}}</style></head><body>' + sayfalar +
     (yazdir ? '<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){var r=[].map.call(document.images,function(i){return i.complete?0:new Promise(function(o){i.onload=i.onerror=o;});});return Promise.all(r);}).then(function(){setTimeout(function(){window.print();},300);});</script>' : '') +
     '</body></html>';
 }
