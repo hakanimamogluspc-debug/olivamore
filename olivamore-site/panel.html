@@ -459,9 +459,28 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
           <input type="text" id="ord-ara" placeholder="Sipariş no, ad, e-posta ara..." style="max-width:260px;">
           <button class="btn btn-ghost btn-sm" id="ord-yenile" type="button">↻ Yenile</button>
           <button class="btn btn-outline btn-sm" id="ord-csv" type="button">⬇ Excel'e Aktar (CSV)</button>
+          <button class="btn btn-gold btn-sm" id="ord-kartlar" type="button" title="Yeni / hazırlanıyor durumundaki ve kartı henüz basılmamış siparişlerin teşekkür kartlarını A5 olarak tek seferde basar">💌 Basılmamış kartlar</button>
           <button class="btn btn-dark btn-sm" id="ms-ac" type="button" style="margin-left:auto;">+ Manuel Sipariş</button>
         </div>
       </div>
+      <details class="panel" id="sk-panel" style="margin-bottom:16px;">
+        <summary style="cursor:pointer;font-weight:600;">💌 Teşekkür kartı ayarları <span style="font-weight:400;color:var(--soft);font-size:.82rem;">— her siparişe müşterinin adına özel A5 kart</span></summary>
+        <div class="desc" style="margin-top:10px;">Kart A5 dikey basılır; yel değirmeni çizimi altta, müşterinin adı el yazısı stilinde. Metni burada değiştirebilirsin; boş satır paragraf ayırır. Değişiklik "Kaydet ve Yayınla"dan sonra geçerli olur. Sipariş satırındaki <b>💌 Kart</b> tek kart, üstteki <b>Basılmamış kartlar</b> günün kartlarını toplu basar. Yazdırma penceresinde kâğıt boyutunu <b>A5</b>, kenar boşluğunu <b>Yok</b>, ölçeği <b>%100</b> seç.</div>
+        <div class="grid3">
+          <div class="field"><label>Hitap</label><input type="text" id="sk-hitap" maxlength="40" placeholder="Sayın"></div>
+          <div class="field"><label>Kapanış</label><input type="text" id="sk-kapanis" maxlength="60" placeholder="Saygılarımızla,"></div>
+          <div class="field"><label>İmza</label><input type="text" id="sk-imza" maxlength="60" placeholder="Olivamore Ailesi"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>İsim yazı tipi dosyası (.ttf / .otf)</label>
+            <div class="row-actions" style="margin:0;flex-wrap:wrap;"><label class="btn btn-outline btn-sm" style="cursor:pointer;">Dosya yükle<input type="file" id="sk-font-dosya" accept=".ttf,.otf,font/ttf,font/otf" style="display:none;"></label><button type="button" class="btn btn-ghost btn-sm" id="sk-font-kaldir" style="display:none;">Kaldır</button><span id="sk-font-durum" style="font-size:.82rem;color:var(--soft);"></span></div>
+            <label style="margin-top:8px;">Dosya yüklü değilse kullanılacak Google yazı tipi</label><input type="text" id="sk-font" maxlength="60" placeholder="Kaushan Script"></div>
+          <div class="field"><label>İsim yazı boyutu (pt)</label><input type="number" id="sk-boyut" min="12" max="30" step="0.5" placeholder="17"></div>
+        </div>
+        <div class="field"><label>Metin</label><textarea id="sk-metin" rows="9"></textarea></div>
+        <label class="chk"><input type="checkbox" id="sk-zemin"> Krem arka plan rengini de bas (beyaz kâğıda basıyorsan işaretle; krem kâğıtta kapalı bırak)</label>
+        <div class="row-actions"><button type="button" class="btn btn-outline btn-sm" id="sk-ornek">Örnek kartı aç</button><button type="button" class="btn btn-ghost btn-sm" id="sk-varsayilan">Varsayılan metne dön</button><span style="font-size:.8rem;color:var(--soft);">Örnek, kaydedilmiş metni gösterir.</span></div>
+      </details>
       <div class="panel" id="ms-panel" style="display:none;margin-bottom:16px;border:1px solid var(--gold);">
         <h2>Manuel sipariş</h2>
         <div class="desc">WhatsApp, telefon, Instagram ya da mağazadan alınan siparişler. Kaydedince sipariş listesine düşer, <b>Green Ops'a otomatik gider</b>; ödeme alındıysa Green Ops'tan (veya buradan) tek tuşla kargo barkodu basılabilir.</div>
@@ -2491,6 +2510,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     syncSiralarFromDOM();
     syncBloklarFromDOM();
     syncBelgelerFromDOM(); delete C._belgeIlk;
+    skSync();
     document.querySelectorAll('#pages-list .pagecard').forEach(function (d) {
       var p = C.pages[d.dataset.page];
       p.tTR = d.querySelector('.pg-tTR').value; p.tEN = d.querySelector('.pg-tEN').value;
@@ -2773,6 +2793,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         '</select><input type="text" class="ord-kargo" data-no="' + s.no + '" placeholder="Kargo takip no" value="' + esc(s.kargoNo || '') + '" style="max-width:180px;">' +
         '<button class="btn btn-dark btn-sm ord-kaydet" data-no="' + s.no + '" type="button">Güncelle</button>' +
         '<button class="btn btn-ghost btn-sm ord-fis" data-no="' + s.no + '" type="button">🖨 Fiş</button>' +
+        '<button class="btn btn-ghost btn-sm ord-kart" data-no="' + s.no + '" type="button" title="' + (s.kartBasildi ? 'Kart basıldı: ' + fmtTarih(s.kartBasildi) : 'Kart henüz basılmadı') + '">💌 Kart' + (s.kartBasildi ? ' ✓' : '') + '</button>' +
         '<button class="btn btn-ghost btn-sm ord-barkod" data-no="' + s.no + '" type="button">🏷 Kargo Barkodu</button>' +
         (KARGO_API.yurtici && !s.kargoNo ? '<button class="btn btn-outline btn-sm ord-kargo-gonder" data-no="' + s.no + '" data-firma="Yurtiçi" type="button">📦 Yurtiçi\'ye Bildir</button>' : '') +
         (KARGO_API.dhl && !s.kargoNo ? '<button class="btn btn-outline btn-sm ord-kargo-gonder" data-no="' + s.no + '" data-firma="DHL" type="button">📦 DHL\'e Bildir</button>' : '') +
@@ -2815,6 +2836,8 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     } else if (e.target.classList.contains('ord-barkod')) {
       // Sunucudaki etiket: koli sayısı kadar sayfa (Koli 1/N), 100x80 mm
       window.open('/api/entegre/etiket?no=' + encodeURIComponent(no) + (localStorage.getItem('om-admin-jeton') ? '&jeton=' + localStorage.getItem('om-admin-jeton') : ''), '_blank');
+    } else if (e.target.classList.contains('ord-kart')) {
+      skAc('no=' + encodeURIComponent(no));
     } else if (e.target.classList.contains('ord-fis')) {
       var sip = ORD_LISTE.find(function (x) { return x.no === no; });
       if (sip) fisYazdir(sip);
@@ -5026,9 +5049,66 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     document.querySelector('[data-view="belgeler"]').addEventListener('click', function () { syncBelgelerFromDOM(); renderBelgeler(); });
   })();
 
+  /* ================== TEŞEKKÜR KARTI (C.siparisKarti) ================== */
+  var SK_VARSAYILAN = { hitap: 'Sayın', kapanis: 'Saygılarımızla,', imza: 'Olivamore Ailesi', zemin: false, isimFont: 'Kaushan Script', isimBoyut: 17,
+    metin: "Ayvalık'ın bereketli topraklarında yetişen, özenle seçilmiş zeytinlerden elde edilen sınırlı üretim, yeni sezon soğuk sıkım zeytinyağlarımız; doğallığı ve yalın lezzeti bir araya getiren seçkin bir deneyim sunar.\n\nHer damlası Olivamore'un kalite anlayışını,\nher şişesi emeğin ve sadeliğin zarafetini taşır.\n\nSofralarınıza ilham, lezzet ve estetik\nkatması dileğiyle." };
+  function skAc(sorgu) {
+    var j = localStorage.getItem('om-admin-jeton');
+    window.open('/api/admin/siparis-karti?' + sorgu + (j ? '&jeton=' + encodeURIComponent(j) : ''), '_blank');
+    setTimeout(function () { if (typeof renderOrders === 'function') renderOrders(); }, 2500); // "basıldı" işaretleri yenilensin
+  }
+  function skDoldur() {
+    var a = Object.assign({}, SK_VARSAYILAN, C.siparisKarti || {});
+    document.getElementById('sk-hitap').value = a.hitap; document.getElementById('sk-kapanis').value = a.kapanis;
+    document.getElementById('sk-imza').value = a.imza; document.getElementById('sk-metin').value = a.metin; document.getElementById('sk-zemin').checked = !!a.zemin;
+    document.getElementById('sk-font').value = a.isimFont || ''; document.getElementById('sk-boyut').value = a.isimBoyut || 17;
+  }
+  function skSync() {
+    if (!document.getElementById('sk-metin')) return;
+    C.siparisKarti = { hitap: document.getElementById('sk-hitap').value.trim(), kapanis: document.getElementById('sk-kapanis').value.trim(),
+      imza: document.getElementById('sk-imza').value.trim(), metin: document.getElementById('sk-metin').value.replace(/\s+$/, ''), zemin: document.getElementById('sk-zemin').checked,
+      isimFont: document.getElementById('sk-font').value.trim() || 'Kaushan Script', isimBoyut: Number(document.getElementById('sk-boyut').value) || 17 };
+  }
+  (function () {
+    if (!document.getElementById('sk-panel')) return;
+    ['sk-hitap', 'sk-kapanis', 'sk-imza', 'sk-metin', 'sk-font', 'sk-boyut'].forEach(function (id) { document.getElementById(id).addEventListener('input', dirty); });
+    document.getElementById('sk-zemin').addEventListener('change', dirty);
+    document.getElementById('sk-ornek').addEventListener('click', function () { skAc('ornek=1&onizle=1'); });
+    // Kartın isim yazı tipi dosyası (yüklenince hemen geçerli olur; "Kaydet ve Yayınla" gerekmez)
+    function skFontDurum() {
+      fetch('/api/admin/kart-font', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+        document.getElementById('sk-font-durum').textContent = d.yuklu ? 'Yüklü: ' + d.ad + ' (' + d.boyutKB + ' KB) — kartta bu kullanılıyor' : 'Yüklü dosya yok';
+        document.getElementById('sk-font-kaldir').style.display = d.yuklu ? '' : 'none';
+      }).catch(function () { });
+    }
+    document.getElementById('sk-font-dosya').addEventListener('change', function () {
+      var f = this.files && this.files[0]; if (!f) return; this.value = '';
+      if (/\.ttc$/i.test(f.name)) { alert('.ttc dosyası tarayıcıda kullanılamaz. İçinden çıkarılmış .ttf dosyasını yükle.'); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        document.getElementById('sk-font-durum').textContent = 'Yükleniyor…';
+        fetch('/api/admin/kart-font', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ad: f.name, veri: rd.result }) })
+          .then(function (r) { return r.json(); }).then(function (j) { if (j.hata) alert(j.hata); skFontDurum(); })
+          .catch(function () { alert('Yüklenemedi (bağlantı).'); skFontDurum(); });
+      };
+      rd.readAsDataURL(f);
+    });
+    document.getElementById('sk-font-kaldir').addEventListener('click', function () {
+      if (!confirm('Yüklü yazı tipi kaldırılsın mı? Kartta Google yazı tipi kullanılır.')) return;
+      fetch('/api/admin/kart-font', { method: 'DELETE' }).then(skFontDurum);
+    });
+    skFontDurum();
+    document.getElementById('sk-varsayilan').addEventListener('click', function () { if (!confirm('Kart metni varsayılana dönsün mü?')) return; C.siparisKarti = Object.assign({}, SK_VARSAYILAN); skDoldur(); dirty(); });
+    document.getElementById('ord-kartlar').addEventListener('click', function () {
+      var n = (typeof ORD_LISTE !== 'undefined' ? ORD_LISTE : []).filter(function (s) { return (s.durum === 'yeni' || s.durum === 'hazırlanıyor') && !s.kartBasildi && s.kaynak !== 'wordpress'; }).length;
+      if (!n) { alert('Basılmamış kart yok. (Yeni veya hazırlanıyor durumundaki siparişlerin kartları basılmış.)'); return; }
+      if (!confirm(n + ' siparişin teşekkür kartı A5 olarak basılacak ve "basıldı" işaretlenecek. Devam edilsin mi?')) return;
+      skAc('basilmamis=1');
+    });
+  })();
   /* ================== BAŞLAT ================== */
   function renderAll() {
-    renderPages(); renderProducts(); renderBlogs(); renderBatches(); renderBahceler(); renderTanklar(); renderCoupons(); renderKampanyalar(); renderKategoriler(); renderUrunKategorileri(); renderSiralar(); renderBloklar(); renderLibrary(); renderBelgeler(); renderMods(); fillSettings(); refreshStats();
+    renderPages(); renderProducts(); renderBlogs(); renderBatches(); renderBahceler(); renderTanklar(); renderCoupons(); renderKampanyalar(); renderKategoriler(); renderUrunKategorileri(); renderSiralar(); renderBloklar(); renderLibrary(); renderBelgeler(); skDoldur(); renderMods(); fillSettings(); refreshStats();
   }
   // Önce sunucu CMS'ini dene (canlı); yoksa yerel modda çalış
   fetch('/api/admin/config', { cache: 'no-store' })

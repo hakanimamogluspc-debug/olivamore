@@ -26,3 +26,7 @@ wp-yedek/
 # Reklam ekran görüntüleri (yerel)
 reklam-ekran-goruntuleri/
 belge-gorselleri/
+
+# Lisanslı yazı tipleri (repoya girmez; panelden sunucuya yüklenir)
+yazi-tipleri/
+*.ttc

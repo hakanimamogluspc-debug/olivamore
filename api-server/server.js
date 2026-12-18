@@ -742,6 +742,7 @@ async function tarifAra(malzemeMetni, en, istemciKimligi) {
      GET  /api/entegre/siparis?no=                     tek sipariş
      POST /api/entegre/kargo-barkod {no, zorla?}       Yurtiçi gönderisini açar (bir kez) + etiket linki döner
      GET  /api/entegre/etiket?no=&exp=&t=              termal etiket (HTML, açılınca yazdırır) — imzalı link
+     GET  /api/entegre/kart?no=&exp=&t=                A5 teşekkür kartı (HTML, açılınca yazdırır) — imzalı link (yanıtlarda kartUrl)
      POST /api/entegre/durum {no, durum, not?}         Green Ops'tan durum bildirimi (hazırlanıyor / tamamlandı)
    env.json: greenOpsWebhookUrl, greenOpsSecret (imza), greenOpsApiKey (gelen istekler), greenOpsEtiket ("100x75" | "100x100" | "100x150")
    ===================================================================== */
@@ -871,6 +872,66 @@ function goEtiketLinki(no) {
   const exp = Math.floor(Date.now() / 1000) + 30 * 60; // 30 dk geçerli
   return SITE() + '/api/entegre/etiket?no=' + encodeURIComponent(no) + '&exp=' + exp + '&t=' + goEtiketImza(no, exp);
 }
+
+/* ---------- Sipariş teşekkür kartı (A5, kişiye özel) ----------
+   Panel > Siparişler > "💌 Kart" (tek) veya "Basılmamış kartlar" (toplu); Green Ops'ta imzalı kartUrl ile.
+   Metin panelden değişir: cms.siparisKarti { hitap, metin, kapanis, imza, zemin } */
+const SIPARIS_KARTI_VARSAYILAN = {
+  hitap: 'Sayın',
+  metin: "Ayvalık'ın bereketli topraklarında yetişen, özenle seçilmiş zeytinlerden elde edilen sınırlı üretim, yeni sezon soğuk sıkım zeytinyağlarımız; doğallığı ve yalın lezzeti bir araya getiren seçkin bir deneyim sunar.\n\nHer damlası Olivamore'un kalite anlayışını,\nher şişesi emeğin ve sadeliğin zarafetini taşır.\n\nSofralarınıza ilham, lezzet ve estetik\nkatması dileğiyle.",
+  kapanis: 'Saygılarımızla,', imza: 'Olivamore Ailesi', zemin: false,
+  isimFont: 'Kaushan Script', isimBoyut: 17 // örnek karttaki fırça el yazısına en yakın Google yazı tipi
+};
+function siparisKartiAyar() { return Object.assign({}, SIPARIS_KARTI_VARSAYILAN, (oku('cms.json', {}).siparisKarti) || {}); }
+function kartAdi(s) {
+  const m = (s && s.musteri) || {};
+  const ham = String(m.ad || (s.faturaBilgi && s.faturaBilgi.ad) || '').replace(/\s+/g, ' ').trim();
+  // "simge TANIR kurbanoğlu" → "Simge Tanır Kurbanoğlu" (Türkçe büyük/küçük harf kuralıyla)
+  return ham.split(' ').map(k => k ? k.charAt(0).toLocaleUpperCase('tr-TR') + k.slice(1).toLocaleLowerCase('tr-TR') : k).join(' ');
+}
+function siparisKartHtml(siparisler, yazdir) {
+  const A = siparisKartiAyar(), site = SITE();
+  const k = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // Panelden yüklenmiş isim yazı tipi varsa (ör. SignPainter) sayfaya gömülür; yoksa Google yazı tipi kullanılır.
+  // Dosya herkese açık klasörde durmaz; yalnız yetkili kart sayfasının içinde gider.
+  let gomuluFont = '';
+  try { const b = fs.readFileSync(dosya('kart-isim-font.bin')); const t = oku('kart-isim-font.json', {});
+    gomuluFont = '@font-face{font-family:"OM Kart Isim";src:url(data:font/' + (t.tur === 'otf' ? 'otf' : 'ttf') + ';base64,' + b.toString('base64') + ') format("' + (t.tur === 'otf' ? 'opentype' : 'truetype') + '");font-display:block}'; } catch (e) { }
+  const isimFont = gomuluFont ? 'OM Kart Isim' : (String(A.isimFont || 'Kaushan Script').replace(/[^A-Za-z0-9 ]/g, '').trim() || 'Kaushan Script');
+  const isimBoyut = Math.min(30, Math.max(12, Number(A.isimBoyut) || 17));
+  const paragraflar = String(A.metin || '').split(/\n\s*\n/).map(p => '<p>' + k(p.trim()).replace(/\n/g, '<br>') + '</p>').join('');
+  const kartlar = siparisler.map(s => {
+    const ad = kartAdi(s);
+    return '<section class="kart"><div class="yazi">' +
+      (ad ? '<p class="hitap">' + k(A.hitap) + ' <span class="ad">' + k(ad) + ',</span></p>' : '<p class="hitap">' + k(A.hitap ? 'Değerli dostumuz,' : '') + '</p>') +
+      paragraflar +
+      '<p class="imza">' + k(A.kapanis) + ' <b>' + k(A.imza) + '</b></p></div>' +
+      '<img class="cizim" src="' + site + '/assets/img/kart/yel-degirmeni.png" alt="">' +
+      '<div class="no">' + k(s.no || '') + '</div></section>';
+  }).join('');
+  return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Sipariş kartı' + (siparisler.length === 1 ? ' ' + k(siparisler[0].no) : 'ları (' + siparisler.length + ')') + '</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=' + encodeURIComponent(isimFont).replace(/%20/g, '+') + '&family=Hind:wght@400;600&display=swap" rel="stylesheet">' +
+    '<style>' + gomuluFont + '@page{size:A5 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}' +
+    'body{background:#e9e6df;font-family:Hind,"Segoe UI",Arial,sans-serif;color:#2b2925;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.kart{position:relative;width:148mm;height:210mm;margin:8mm auto;background:' + (A.zemin ? '#efe9dd' : '#fff') + ';overflow:hidden;page-break-after:always;break-after:page;box-shadow:0 4px 18px rgba(0,0,0,.12)}' +
+    '.kart:last-child{page-break-after:auto;break-after:auto}' +
+    '.yazi{position:relative;z-index:2;padding:17mm 13mm 0;text-align:center;font-size:11.3pt;line-height:1.62}' +
+    '.yazi p{margin:0 0 5.2mm}.hitap{margin-bottom:6mm!important;font-size:11.5pt}' +
+    '.ad{font-family:"' + isimFont + '",cursive;font-size:' + isimBoyut + 'pt;line-height:1.1;white-space:nowrap}' +
+    '.imza{margin-top:6mm!important}.imza b{font-weight:600}' +
+    '.cizim{position:absolute;z-index:1;left:0;right:0;bottom:0;width:148mm;height:auto;opacity:.8;' +
+    '-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 30%);mask-image:linear-gradient(to bottom,transparent 0,#000 30%)}' +
+    '.no{position:absolute;z-index:3;right:5mm;bottom:2.5mm;font-size:5.5pt;color:#b9b3a7;letter-spacing:.08em}' +
+    '@media print{body{background:none}.kart{margin:0;box-shadow:none}}</style></head><body>' + kartlar +
+    (yazdir ? '<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){var r=[].map.call(document.images,function(i){return i.complete?0:new Promise(function(o){i.onload=i.onerror=o;});});return Promise.all(r);}).then(function(){setTimeout(function(){window.print();},300);});</script>' : '') +
+    '</body></html>';
+}
+function goKartImza(no, exp) { const a = goAyar(); return crypto.createHmac('sha256', (a.sir || a.anahtar || 'x') + '|kart').update(no + '.' + exp).digest('hex').slice(0, 32); }
+function goKartLinki(no) {
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600; // 12 saat geçerli
+  return SITE() + '/api/entegre/kart?no=' + encodeURIComponent(no) + '&exp=' + exp + '&t=' + goKartImza(no, exp);
+}
+const KART_DISI = ['iptal', 'odeme-bekliyor', 'odeme-basarisiz', 'iade'];
 /* Code128-B (bağımlılıksız) — YK şubesi cargoKey'i (sipariş no) bu barkoddan okutur */
 function code128Svg(metin, genislik, yukseklik) {
   const P = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
@@ -925,7 +986,7 @@ async function kargoBarkodOlustur(no, secenek) {
     if (!goOdemeAlindi(s) && !secenek.zorla) return { kod: 409, veri: { hata: 'Ödeme henüz onaylanmadı (havale bekleniyor). Yine de göndermek için zorla:true.', kod: 'odeme-bekliyor' } };
     const koli = Math.min(50, Math.max(1, parseInt(secenek.koli, 10) || parseInt(s.koliAdet, 10) || 1));
     if (s.kargoNo && secenek.koli && koli !== (parseInt(s.koliAdet, 10) || 1)) {
-      return { kod: 409, veri: { hata: 'Gönderi ' + (parseInt(s.koliAdet, 10) || 1) + ' koli olarak açılmış; koli sayısı değiştirilemez. Değiştirmek için gönderiyi iptal edip yeniden aç.', kod: 'koli-degismez', koliAdet: parseInt(s.koliAdet, 10) || 1, etiketUrl: goEtiketLinki(no) } };
+      return { kod: 409, veri: { hata: 'Gönderi ' + (parseInt(s.koliAdet, 10) || 1) + ' koli olarak açılmış; koli sayısı değiştirilemez. Değiştirmek için gönderiyi iptal edip yeniden aç.', kod: 'koli-degismez', koliAdet: parseInt(s.koliAdet, 10) || 1, etiketUrl: goEtiketLinki(no), kartUrl: goKartLinki(no) } };
     }
     if (!s.kargoNo) {
       s.koliAdet = koli;
@@ -944,9 +1005,9 @@ async function kargoBarkodOlustur(no, secenek) {
         epostaGonder(t.musteri.eposta, 'Siparişiniz kargoya verildi · ' + t.no,
           'Merhaba ' + t.musteri.ad + ',\n\n' + t.no + ' numaralı siparişiniz kargoya verildi.\nKargo: ' + firma + ' · Takip No: ' + sonuc.kargoNo + '\n\nAfiyet olsun,\nOlivamore');
       }
-      return { kod: 200, veri: { tamam: true, yeni: true, no: no, kargoFirma: firma, kargoNo: sonuc.kargoNo, koliAdet: koli, etiketUrl: goEtiketLinki(no) } };
+      return { kod: 200, veri: { tamam: true, yeni: true, no: no, kargoFirma: firma, kargoNo: sonuc.kargoNo, koliAdet: koli, etiketUrl: goEtiketLinki(no), kartUrl: goKartLinki(no) } };
     }
-    return { kod: 200, veri: { tamam: true, yeni: false, no: no, kargoFirma: s.kargoFirma, kargoNo: s.kargoNo, koliAdet: parseInt(s.koliAdet, 10) || 1, etiketUrl: goEtiketLinki(no) } };
+    return { kod: 200, veri: { tamam: true, yeni: false, no: no, kargoFirma: s.kargoFirma, kargoNo: s.kargoNo, koliAdet: parseInt(s.koliAdet, 10) || 1, etiketUrl: goEtiketLinki(no), kartUrl: goKartLinki(no) } };
   })();
   goKargoKilit.set(no, is);
   try { return await is; } finally { goKargoKilit.delete(no); }
@@ -2294,7 +2355,7 @@ const sunucu = http.createServer(async (req, res) => {
         const st = fs.statSync(dosya('cms.json'));
         if (!cmsOnbellek || cmsOnbellek.mtime !== st.mtimeMs || cmsOnbellek.boyut !== st.size || Date.now() - (cmsOnbellek.zaman || 0) > 60000) {
           const acik = Object.assign({}, oku('cms.json', {}));
-          delete acik.coupons; delete acik.epostaSablonlari; delete acik.epostaSablon; // gizli: kupon kodları panelde kalır
+          delete acik.coupons; delete acik.epostaSablonlari; delete acik.epostaSablon; delete acik.siparisKarti; // gizli: kupon kodları panelde kalır
           acik.indirimKampanyalari = (acik.indirimKampanyalari || []).filter(k => k && k.aktif !== false && (!k.bitis || kampanyaAktifMi(Object.assign({}, k, { baslangic: '' }))))
             .map(k => Object.assign({}, k, { rozetMetni: kampanyaRozetMetni(k, false), rozetMetniEN: kampanyaRozetMetni(k, true) }));
           cmsOnbellek = { mtime: st.mtimeMs, boyut: st.size, govde: JSON.stringify(acik), zaman: Date.now() };
@@ -2328,6 +2389,18 @@ const sunucu = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
       return res.end(kargoEtiketHtml(s, u.searchParams.get('boyut') || goAyar().etiket));
     }
+    if (yol === '/api/entegre/kart' && req.method === 'GET') {
+      const u = new URL(req.url, 'http://x');
+      const no = String(u.searchParams.get('no') || '').replace(/[^A-Za-z0-9-]/g, '');
+      const exp = parseInt(u.searchParams.get('exp'), 10) || 0, t = String(u.searchParams.get('t') || '');
+      const imzaOk = exp > Date.now() / 1000 && t.length === 32 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(goKartImza(no, exp)));
+      if (!imzaOk && !goYetkili(req) && !adminYetkili(req)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Kart linkinin süresi dolmuş. Green Ops\'ta siparişi yeniden açıp "Kart" düğmesine bas.'); }
+      const liste = oku('siparisler.json', []), s = liste.find(x => x.no === no);
+      if (!s) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Sipariş bulunamadı.'); }
+      if (!s.kartBasildi) { s.kartBasildi = new Date().toISOString(); yaz('siparisler.json', liste); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      return res.end(siparisKartHtml([s], true));
+    }
     if (yol.indexOf('/api/entegre/') === 0) {
       if (!goYetkili(req)) return json(res, 401, { hata: 'Yetkisiz. Authorization: Bearer <greenOpsApiKey> gerekli.' });
       const katalog = oku('cms.json', {});
@@ -2342,7 +2415,7 @@ const sunucu = http.createServer(async (req, res) => {
         const no = new URL(req.url, 'http://x').searchParams.get('no');
         const s = oku('siparisler.json', []).find(x => x.no === no);
         if (!s) return json(res, 404, { hata: 'Sipariş bulunamadı.' });
-        return json(res, 200, { tamam: true, siparis: goSiparisVeri(s, katalog), etiketUrl: s.kargoNo ? goEtiketLinki(s.no) : null });
+        return json(res, 200, { tamam: true, siparis: goSiparisVeri(s, katalog), etiketUrl: s.kargoNo ? goEtiketLinki(s.no) : null, kartUrl: goKartLinki(s.no) });
       }
       if (req.method === 'POST' && yol === '/api/entegre/kargo-barkod') {
         const g = await govde(req, 0.05);
@@ -4000,6 +4073,44 @@ const sunucu = http.createServer(async (req, res) => {
       } catch (e) {
         return json(res, 502, { hata: firma + ' servisine ulaşılamadı: ' + e.message });
       }
+    }
+    if (yol === '/api/admin/kart-font') {
+      if (req.method === 'GET') { const t = oku('kart-isim-font.json', null); return json(res, 200, t ? { yuklu: true, ad: t.ad, boyutKB: t.boyutKB, tarih: t.tarih } : { yuklu: false }); }
+      if (req.method === 'DELETE') { try { fs.unlinkSync(dosya('kart-isim-font.bin')); } catch (e) { } try { fs.unlinkSync(dosya('kart-isim-font.json')); } catch (e) { } return json(res, 200, { tamam: true }); }
+      if (req.method === 'POST') {
+        const g = await govde(req, 6);
+        const m = String(g.veri || '').match(/^data:[^;]*;base64,([A-Za-z0-9+/=]+)$/);
+        if (!m) return json(res, 400, { hata: 'Yazı tipi dosyası okunamadı.' });
+        const b = Buffer.from(m[1], 'base64'), imza = b.slice(0, 4).toString('latin1');
+        const tur = imza === 'OTTO' ? 'otf' : (imza === '\u0000\u0001\u0000\u0000' || imza === 'true') ? 'ttf' : '';
+        if (imza === 'ttcf') return json(res, 400, { hata: '.ttc (yazı tipi koleksiyonu) tarayıcıda kullanılamaz; içinden tek bir .ttf çıkarılmış dosyayı yükle.' });
+        if (!tur) return json(res, 400, { hata: 'Yalnız .ttf veya .otf yazı tipi dosyası yüklenebilir.' });
+        if (b.length > 3 * 1024 * 1024) return json(res, 400, { hata: 'Yazı tipi dosyası en fazla 3 MB olabilir.' });
+        fs.writeFileSync(dosya('kart-isim-font.bin'), b);
+        yaz('kart-isim-font.json', { ad: temiz(g.ad, 120), tur: tur, boyutKB: Math.round(b.length / 1024), tarih: new Date().toISOString() });
+        return json(res, 200, { tamam: true });
+      }
+    }
+    if (req.method === 'GET' && yol === '/api/admin/siparis-karti') {
+      const u = new URL(req.url, 'http://x');
+      const liste = oku('siparisler.json', []);
+      let secilen = [];
+      if (u.searchParams.get('ornek')) secilen = [{ no: 'ÖRNEK', musteri: { ad: u.searchParams.get('ad') || 'Simge Tanır Kurbanoğlu' } }];
+      else if (u.searchParams.get('no')) secilen = liste.filter(x => x.no === u.searchParams.get('no'));
+      else if (u.searchParams.get('nolar')) { const n = String(u.searchParams.get('nolar')).split(',').slice(0, 300); secilen = n.map(no => liste.find(x => x.no === no)).filter(Boolean); }
+      else if (u.searchParams.get('basilmamis')) {
+        // Hazırlanacak (yeni / hazırlanıyor) ve kartı henüz basılmamış siparişler, eskiden yeniye
+        secilen = liste.filter(x => (x.durum === 'yeni' || x.durum === 'hazırlanıyor') && !x.kartBasildi && x.kaynak !== 'wordpress').reverse().slice(0, 300);
+      }
+      secilen = secilen.filter(x => x.no === 'ÖRNEK' || KART_DISI.indexOf(x.durum) === -1 || u.searchParams.get('no'));
+      if (!secilen.length) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<!DOCTYPE html><meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;margin-top:80px;color:#555">Basılacak kart yok.</body>'); }
+      if (!u.searchParams.get('ornek') && !u.searchParams.get('onizle')) { // önizleme "basıldı" saymaz
+        const z = new Date().toISOString(); let degisti = false;
+        secilen.forEach(x => { if (!x.kartBasildi) { x.kartBasildi = z; degisti = true; } });
+        if (degisti) yaz('siparisler.json', liste);
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      return res.end(siparisKartHtml(secilen, !u.searchParams.get('onizle')));
     }
     if (req.method === 'GET' && yol === '/api/admin/etiket') {
       const u = new URL(req.url, 'http://x');
