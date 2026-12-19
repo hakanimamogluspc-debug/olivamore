@@ -1982,6 +1982,29 @@ function paratikaIstek(alanlar) {
     istek.end(govdeStr);
   });
 }
+/* Paratika bağlantı testi: yalnız ödeme oturumu (SESSIONTOKEN) ister; kart çekilmez, para hareketi olmaz.
+   kimlik verilirse env.json yerine o kullanıcı/şifre denenir (panelden şifre değiştirmeden önce doğrulamak için). */
+async function paratikaTest(kimlik) {
+  const e = oku('env.json', {});
+  const k = Object.assign({ MERCHANT: e.paratikaMerchant, MERCHANTUSER: e.paratikaKullanici, MERCHANTPASSWORD: e.paratikaSifre }, kimlik || {});
+  const govdeStr = new URLSearchParams(Object.assign(k, {
+    ACTION: 'SESSIONTOKEN', SESSIONTYPE: 'PAYMENTSESSION', MERCHANTPAYMENTID: 'TEST' + Date.now(), AMOUNT: '1.00', CURRENCY: 'TRY',
+    RETURNURL: SITE() + '/api/paratika-donus', CUSTOMER: 'TEST' + Date.now(), CUSTOMERNAME: 'Baglanti Testi', CUSTOMEREMAIL: 'test@olivamore.com',
+    CUSTOMERPHONE: '5320000000', CUSTOMERIP: '46.225.219.32', CUSTOMERUSERAGENT: 'Olivamore-Panel-Test',
+    ORDERITEMS: JSON.stringify([{ code: 'TEST', name: 'Baglanti testi', description: 'Test', quantity: 1, amount: 1 }])
+  })).toString();
+  const u = new URL(paratikaAdres().api);
+  return new Promise(cozul => {
+    const istek = require('https').request({ hostname: u.hostname, path: u.pathname, method: 'POST', timeout: 20000,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(govdeStr) } }, rr => {
+      let p = ''; rr.setEncoding('utf8'); rr.on('data', d => p += d);
+      rr.on('end', () => { try { const j = JSON.parse(p); cozul({ ok: j.responseCode === '00', mesaj: j.errorMsg || j.responseMsg || '', kod: j.errorCode || j.responseCode || '' }); } catch (x) { cozul({ ok: false, mesaj: 'Paratika yanıtı okunamadı (HTTP ' + rr.statusCode + ')' }); } });
+    });
+    istek.on('timeout', () => istek.destroy(new Error('zaman aşımı')));
+    istek.on('error', err => cozul({ ok: false, mesaj: 'Paratika\'ya ulaşılamadı: ' + err.message }));
+    istek.end(govdeStr);
+  });
+}
 async function paratikaOturum(s, req) {
   const m = s.musteri || {};
   const tutar = Number(s.toplam).toFixed(2);
@@ -4099,6 +4122,28 @@ const sunucu = http.createServer(async (req, res) => {
         yaz('kart-isim-font.json', { ad: temiz(g.ad, 120), tur: tur, boyutKB: Math.round(b.length / 1024), tarih: new Date().toISOString() });
         return json(res, 200, { tamam: true });
       }
+    }
+    /* Panel > Ayarlar > Ödeme ve Banka: Paratika API kullanıcı şifresi. Şifre panele hiç geri gönderilmez.
+       Yeni şifre önce Paratika'da denenir; geçerliyse kaydedilir, değilse eski şifre korunur. */
+    if (req.method === 'GET' && yol === '/api/admin/paratika') {
+      const e = oku('env.json', {}), u = new URL(req.url, 'http://x');
+      const d = { aktif: paratikaAktif(), kullanici: e.paratikaKullanici || '', ortam: e.paratikaTest ? 'test' : 'canlı', sifreTarih: e.paratikaSifreTarih || '' };
+      if (u.searchParams.get('test') && paratikaAktif()) d.test = await paratikaTest();
+      return json(res, 200, d);
+    }
+    if (req.method === 'POST' && yol === '/api/admin/paratika-sifre') {
+      const g = await govde(req, 0.05);
+      const e = oku('env.json', {});
+      const sifre = String(g.sifre || ''), kullanici = String(g.kullanici || '').trim() || e.paratikaKullanici;
+      if (!e.paratikaMerchant) return json(res, 400, { hata: 'Paratika üye işyeri bilgisi sunucuda tanımlı değil.' });
+      if (!kullanici || sifre.length < 4 || sifre.length > 200) return json(res, 400, { hata: 'Kullanıcı adı ve yeni şifre gerekli.' });
+      const t = await paratikaTest({ MERCHANTUSER: kullanici, MERCHANTPASSWORD: sifre });
+      if (!t.ok) return json(res, 400, { hata: 'Paratika bu kullanıcı/şifreyi kabul etmedi; eski şifre korunuyor. Paratika yanıtı: ' + (t.mesaj || 'bilinmiyor') });
+      const e2 = oku('env.json', {}); // test sırasında başka bir alan değişmiş olabilir
+      e2.paratikaKullanici = kullanici; e2.paratikaSifre = sifre; e2.paratikaSifreTarih = new Date().toISOString();
+      yaz('env.json', e2);
+      console.log('[paratika] API şifresi panelden güncellendi (' + kullanici + ')');
+      return json(res, 200, { tamam: true });
     }
     if (req.method === 'GET' && yol === '/api/admin/siparis-karti') {
       const u = new URL(req.url, 'http://x');

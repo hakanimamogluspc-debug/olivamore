@@ -1038,6 +1038,16 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         </div>
       </div>
       <div class="sg-pane" data-sg="odeme" hidden>
+        <div class="panel" id="pt-panel">
+          <h2>Kartla ödeme · Paratika bağlantısı</h2>
+          <div class="desc">Paratika'da şifrenin süresi dolup değiştirdiğinde yeni şifreyi buraya gir. Kaydetmeden önce Paratika'da denenir: kabul edilirse hemen geçerli olur, edilmezse eski şifre korunur (site ödeme alamaz duruma düşmez). Test kart çekmez, para hareketi olmaz.</div>
+          <div id="pt-durum" style="font-size:.88rem;margin:4px 0 12px;">Yükleniyor…</div>
+          <div class="grid2">
+            <div class="field"><label>Paratika API kullanıcı adı</label><input type="text" id="pt-kullanici" autocomplete="off" spellcheck="false"></div>
+            <div class="field"><label>Yeni şifre</label><input type="password" id="pt-sifre" autocomplete="new-password" spellcheck="false" placeholder="Paratika'da belirlediğin yeni şifre"></div>
+          </div>
+          <div class="row-actions"><button type="button" class="btn btn-dark btn-sm" id="pt-kaydet">Şifreyi test et ve kaydet</button><button type="button" class="btn btn-ghost btn-sm" id="pt-test">Mevcut bağlantıyı test et</button><span id="pt-sonuc" style="font-size:.85rem;"></span></div>
+        </div>
         <div class="panel">
           <h2>Havale / EFT bilgileri</h2>
           <div class="desc">Havale ile sipariş veren müşteri bu bilgileri <b>sipariş onay ekranında</b> ve <b>onay e-postasında</b> görür. IBAN girilmezse havale seçeneği yine görünür ama müşteriye ödeme bilgisi gidemez — mutlaka doldur.</div>
@@ -5105,6 +5115,35 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       if (!confirm(n + ' siparişin teşekkür kartı A4 sayfalara ikişer basılacak ve "basıldı" işaretlenecek. Devam edilsin mi?')) return;
       skAc('basilmamis=1');
     });
+  })();
+  /* ================== PARATİKA ŞİFRESİ (Ayarlar > Ödeme ve Banka) ================== */
+  (function () {
+    if (!document.getElementById('pt-panel')) return;
+    function sonuc(m, iyi) { var s = document.getElementById('pt-sonuc'); s.textContent = m; s.style.color = iyi ? '#3c7a3c' : (iyi === false ? '#b54a3a' : 'var(--soft)'); }
+    function durum(test) {
+      if (test) sonuc('Test ediliyor…');
+      fetch('/api/admin/paratika' + (test ? '?test=1' : ''), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        document.getElementById('pt-durum').innerHTML = d.aktif
+          ? 'Durum: <b>tanımlı</b> · ortam: <b>' + esc(d.ortam) + '</b> · kullanıcı: <b>' + esc(d.kullanici) + '</b>' + (d.sifreTarih ? ' · şifre son değişiklik: ' + fmtTarih(d.sifreTarih) : '')
+          : '<span style="color:#b54a3a;">Paratika tanımlı değil; sitede kartla ödeme kapalı.</span>';
+        if (!document.getElementById('pt-kullanici').value) document.getElementById('pt-kullanici').value = d.kullanici || '';
+        if (d.test) sonuc(d.test.ok ? 'Bağlantı çalışıyor ✓' : 'Bağlantı hatası: ' + (d.test.mesaj || 'bilinmiyor') + ' — şifrenin süresi dolmuş olabilir; yeni şifreyi gir.', d.test.ok);
+      }).catch(function () { sonuc('Durum alınamadı.', false); });
+    }
+    document.getElementById('pt-test').addEventListener('click', function () { durum(true); });
+    document.getElementById('pt-kaydet').addEventListener('click', function () {
+      var k = document.getElementById('pt-kullanici').value.trim(), s = document.getElementById('pt-sifre').value;
+      if (!k || !s) { sonuc('Kullanıcı adı ve yeni şifre gerekli.', false); return; }
+      var b = this; b.disabled = true; sonuc('Paratika\'da deneniyor…');
+      fetch('/api/admin/paratika-sifre', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kullanici: k, sifre: s }) })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          b.disabled = false;
+          if (j.hata) { sonuc(j.hata, false); return; }
+          document.getElementById('pt-sifre').value = '';
+          sonuc('Kaydedildi ve doğrulandı ✓ Sitede kartla ödeme yeni şifreyle çalışıyor.', true); durum(false);
+        }).catch(function () { b.disabled = false; sonuc('Sunucuya ulaşılamadı.', false); });
+    });
+    var t = document.querySelector('.sg-tab[data-sg="odeme"]'); if (t) t.addEventListener('click', function () { durum(false); });
   })();
   /* ================== BAŞLAT ================== */
   function renderAll() {
