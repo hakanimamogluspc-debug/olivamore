@@ -4255,6 +4255,24 @@ const sunucu = http.createServer(async (req, res) => {
       console.log('[paratika] API şifresi panelden güncellendi (' + kullanici + ')');
       return json(res, 200, { tamam: true });
     }
+    /* Blog önizleme: paneldeki kaydedilmemiş hâliyle yazı sayfası (arama motorlarına kapalı) */
+    if (req.method === 'POST' && yol === '/api/admin/blog-onizle') {
+      const g = await govde(req, 3);
+      const b = g && typeof g.blog === 'object' ? g.blog : null, en = g.dil === 'EN';
+      if (!b) return json(res, 400, { hata: 'Yazı bilgisi gelmedi.' });
+      const y = Object.assign({}, b);
+      if (!String(en ? y.icerikEN : y.icerikTR || '').trim()) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end('<!DOCTYPE html><meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;margin-top:80px;color:#555">' + (en ? 'EN' : 'TR') + ' metni henüz yazılmadı; önizlenecek bir şey yok.</body>');
+      }
+      if (!y[en ? 'slugEN' : 'slugTR']) y[en ? 'slugEN' : 'slugTR'] = 'onizleme';
+      const hepsi = (oku('cms.json', {}).blogs || []).filter(x => x && x.visible !== false && x.id !== y.id);
+      let html = blogSayfasi({ b: y, en: en, hepsi: [y].concat(hepsi) });
+      html = html.replace('<head>', '<head><meta name="robots" content="noindex,nofollow">')
+        .replace('<div id="om-header"></div>', '<div style="position:sticky;top:0;z-index:9999;background:#BFA25D;color:#fff;text-align:center;font:600 13px/1.4 sans-serif;padding:8px 12px;">ÖNİZLEME · ' + (en ? 'EN' : 'TR') + ' · Bu sayfa henüz kaydedilmedi; yayına almak için panelde “Kaydet ve Yayınla”ya bas.</div><div id="om-header"></div>');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      return res.end(html);
+    }
     if (req.method === 'GET' && yol === '/api/admin/siparis-karti') {
       const u = new URL(req.url, 'http://x');
       const liste = oku('siparisler.json', []);

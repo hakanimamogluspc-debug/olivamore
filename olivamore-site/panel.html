@@ -1736,7 +1736,9 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       '<div class="row-actions">' +
       '<label class="chk"><input type="checkbox" class="b-visible"' + (b.visible !== false ? ' checked' : '') + '> Sitede göster</label>' +
       '<button class="btn btn-danger btn-sm b-del" type="button">Yazıyı Sil</button>' +
-      '<button class="btn btn-gold btn-sm oge-kaydet" type="button" style="margin-left:auto;">✓ Kaydet ve Yayınla</button>' +
+      '<button class="btn btn-outline btn-sm blg-onizle" data-dil="TR" type="button" style="margin-left:auto;">👁 Önizle (TR)</button>' +
+      '<button class="btn btn-outline btn-sm blg-onizle" data-dil="EN" type="button">👁 Önizle (EN)</button>' +
+      '<button class="btn btn-gold btn-sm oge-kaydet" type="button">✓ Kaydet ve Yayınla</button>' +
       '</div></div></details>';
   }
   /* ---- Blog: yazı içeriği (TR/EN), adres (slug), meta başlık ve meta açıklama ---- */
@@ -1845,6 +1847,19 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         else if (k === 'link') { var u = prompt('Bağlantı adresi (https://… veya site içi: koleksiyon.html):', 'https://'); if (u && !/^\s*javascript:/i.test(u)) document.execCommand('createLink', false, u.trim()); }
         else if (k === 'img') { alan.querySelector('.blg-ed-dosya').click(); }
         blogEditorDurum(alan); dirty(); return;
+      }
+      var on = e.target.closest('.blg-onizle');
+      if (on) {
+        // Pencereyi tıklama anında aç (açılır pencere engelleyicisine takılmasın), içeriği sunucudan gelince yaz
+        var d0 = on.closest('.item'), idx = +d0.dataset.idx, pen = window.open('', '_blank');
+        if (!pen) { alert('Tarayıcı yeni pencereyi engelledi; bu site için açılır pencerelere izin ver.'); return; }
+        pen.document.write('<p style="font-family:sans-serif;text-align:center;margin-top:80px;color:#777">Önizleme hazırlanıyor…</p>');
+        syncBlogsFromDOM();
+        fetch('/api/admin/blog-onizle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blog: C.blogs[idx], dil: on.dataset.dil }) })
+          .then(function (r) { return r.text(); })
+          .then(function (h) { pen.document.open(); pen.document.write(h); pen.document.close(); })
+          .catch(function () { pen.document.body.innerHTML = '<p style="font-family:sans-serif;text-align:center;margin-top:80px">Önizleme alınamadı (bağlantı).</p>'; });
+        return;
       }
       var su = e.target.closest('.blg-slug-uret');
       if (su) {
