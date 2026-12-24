@@ -222,6 +222,24 @@ textarea.json{font-family:monospace;font-size:.78rem;min-height:140px}
 .ms-oneri-oge:hover,.ms-oneri-oge.sec{background:#F7F3E8}
 .ms-oneri-oge span{color:#8a8377;font-size:.8rem}
 .ms-oneri-oge small{display:block;color:#6b665c;font-size:.76rem;margin-top:2px}
+.blg-bolum{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0 14px;background:#fff}
+.blg-bolum>summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+.blg-ed-arac{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.blg-ed-btn{border:1px solid var(--line);background:#faf9f6;border-radius:6px;padding:4px 9px;font-size:.8rem;cursor:pointer;min-width:34px}
+.blg-ed-btn:hover,.blg-ed-btn.on{background:var(--gold);color:#fff;border-color:var(--gold)}
+.blg-ed{min-height:220px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:#fff;font-size:.95rem;line-height:1.7;outline:none}
+.blg-ed:focus{border-color:var(--gold)}
+.blg-ed:empty:before{content:attr(data-bos);color:#aaa}
+.blg-ed h2{font-size:1.3rem;margin:16px 0 8px}.blg-ed h3{font-size:1.1rem;margin:14px 0 6px}.blg-ed p{margin:0 0 10px}
+.blg-ed blockquote{border-left:3px solid var(--gold);margin:10px 0;padding:4px 12px;color:#555}
+.blg-ed img{max-width:100%;height:auto;border-radius:6px}
+.blg-ed-bilgi{font-size:.76rem;color:var(--soft);margin-top:4px}
+.blg-slug{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;margin-bottom:6px}
+.blg-slug span{padding:0 4px 0 10px;color:var(--soft);font-size:.8rem;white-space:nowrap}
+.blg-slug input{border:0!important;flex:1;min-width:0}
+.blg-say{display:block;font-size:.72rem;color:var(--soft);margin-top:3px;text-align:right}
+.blg-google{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff;max-width:640px;font-family:Arial,sans-serif}
+.blg-google .g-url{font-size:.78rem;color:#4d5156}.blg-google .g-bas{font-size:1.1rem;color:#1a0dab;margin:2px 0}.blg-google .g-acik{font-size:.84rem;color:#4d5156;line-height:1.45}
 </style>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Yönetim Paneli | Olivamore">
@@ -400,7 +418,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
 
     <!-- ============ BLOG ============ -->
     <section class="view" id="view-blogs">
-      <div class="note"><b>Blog:</b> Öğren sayfasındaki 4 bölüm (Rehberler, Sağlıklı Yaşam, Sirke Dünyası, Tarifler) ve ana sayfa blog önizlemesi buradan yönetilir.</div>
+      <div class="note"><b>Blog:</b> Öğren sayfasındaki 4 bölüm (Rehberler, Sağlıklı Yaşam, Sirke Dünyası, Tarifler) ve ana sayfa blog önizlemesi buradan yönetilir. Yazıyı açıp <b>Yazı metni</b> bölümüne TR ve EN metni yaz (Word / Google Docs'tan yapıştırabilirsin); <b>Adres ve arama motoru</b> bölümünde adresi (slug), meta başlığı ve meta açıklamayı gir. Kaydedince yazı <b>olivamore.com/blog/&lt;adres&gt;</b> sayfasında yayınlanır; metni boş olan dil yayınlanmaz.</div>
       <div id="blogs-list"></div>
       <button class="btn btn-dark" id="btn-add-blog">+ Yeni Yazı Ekle</button>
     </section>
@@ -1714,14 +1732,86 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       '<div class="field"><label>Etiket (EN)</label><input type="text" class="b-tagEN" value="' + esc(b.tagEN) + '"></div>' +
       '</div>' +
       '<div class="field"><label>Kapak Görseli</label>' + imgPicker(b.img, 'b-img') + '</div>' +
+      blogSeoHtml(b) +
       '<div class="row-actions">' +
       '<label class="chk"><input type="checkbox" class="b-visible"' + (b.visible !== false ? ' checked' : '') + '> Sitede göster</label>' +
       '<button class="btn btn-danger btn-sm b-del" type="button">Yazıyı Sil</button>' +
       '<button class="btn btn-gold btn-sm oge-kaydet" type="button" style="margin-left:auto;">✓ Kaydet ve Yayınla</button>' +
       '</div></div></details>';
   }
+  /* ---- Blog: yazı içeriği (TR/EN), adres (slug), meta başlık ve meta açıklama ---- */
+  function blogSlugYap(v) {
+    return String(v || '').toLocaleLowerCase('tr-TR').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c')
+      .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
+  }
+  function blogEditorHtml(dil, icerik) {
+    var tb = [['h2', 'Ara başlık', 'H2'], ['h3', 'Alt başlık', 'H3'], ['p', 'Paragraf', '¶'], ['bold', 'Kalın', '<b>K</b>'], ['italic', 'İtalik', '<i>İ</i>'],
+      ['ul', 'Madde listesi', '• Liste'], ['ol', 'Numaralı liste', '1. Liste'], ['quote', 'Alıntı', '❝'], ['link', 'Bağlantı ekle', '🔗'], ['img', 'Görsel ekle', '🖼'], ['temizle', 'Biçimi temizle', '⌫'], ['html', 'HTML olarak düzenle', '&lt;/&gt;']];
+    return '<div class="field blg-ed-alan" data-dil="' + dil + '"><label>Yazı metni (' + dil + ')</label>' +
+      '<div class="blg-ed-arac">' + tb.map(function (t) { return '<button type="button" class="blg-ed-btn" data-k="' + t[0] + '" title="' + t[1] + '">' + t[2] + '</button>'; }).join('') +
+      '<input type="file" class="blg-ed-dosya" accept="image/*" style="display:none;"></div>' +
+      '<div class="blg-ed" contenteditable="true" data-dil="' + dil + '" data-bos="Yazıyı buraya yaz ya da Word / Google Docs\'tan yapıştır…">' + (icerik || '') + '</div>' +
+      '<textarea class="blg-ed-html" rows="14" style="display:none;font-family:monospace;font-size:.8rem;"></textarea>' +
+      '<div class="blg-ed-bilgi"></div></div>';
+  }
+  function blogSeoHtml(b) {
+    var say = function (cls, val, max) { return '<input type="text" class="' + cls + '" value="' + esc(val || '') + '" data-max="' + max + '"><small class="blg-say"></small>'; };
+    var sabit = b.href && !(b.icerikTR || b.icerikEN) ? '<div class="note" style="margin:0 0 12px;">Bu yazı şu an sabit sayfada yayında: <b>' + esc(b.href) + '</b>. Aşağıya metin yazıp kaydedersen yazı <b>olivamore.com/blog/…</b> adresinden yayınlanır ve kartlar oraya yönlenir.</div>' : '';
+    return '<details class="blg-bolum" open><summary>Yazı metni</summary>' + sabit +
+      '<div class="field" style="max-width:220px;"><label>Yayın tarihi</label><input type="date" class="b-tarih" value="' + esc((b.tarih || '').slice(0, 10)) + '"></div>' +
+      blogEditorHtml('TR', b.icerikTR) + blogEditorHtml('EN', b.icerikEN) + '</details>' +
+      '<details class="blg-bolum"><summary>Adres ve arama motoru (SEO)</summary>' +
+      '<div class="grid2">' +
+      '<div class="field"><label>Adres / URL slug (TR)</label><div class="blg-slug"><span>olivamore.com/blog/</span><input type="text" class="b-slugTR" value="' + esc(b.slugTR || '') + '" placeholder="zeytinyagi-nasil-saklanir"></div><button type="button" class="btn btn-ghost btn-sm blg-slug-uret" data-dil="TR">Başlıktan üret</button></div>' +
+      '<div class="field"><label>Adres / URL slug (EN)</label><div class="blg-slug"><span>olivamore.com/blog/</span><input type="text" class="b-slugEN" value="' + esc(b.slugEN || '') + '" placeholder="how-to-store-olive-oil"></div><button type="button" class="btn btn-ghost btn-sm blg-slug-uret" data-dil="EN">Başlıktan üret</button></div>' +
+      '<div class="field"><label>Meta başlık (TR) <small>— önerilen en fazla 60 karakter</small></label>' + say('b-metaBaslikTR', b.metaBaslikTR, 60) + '</div>' +
+      '<div class="field"><label>Meta başlık (EN) <small>— max 60</small></label>' + say('b-metaBaslikEN', b.metaBaslikEN, 60) + '</div>' +
+      '<div class="field"><label>Meta açıklama (TR) <small>— önerilen 140–160 karakter</small></label>' + say('b-metaAciklamaTR', b.metaAciklamaTR, 160) + '</div>' +
+      '<div class="field"><label>Meta açıklama (EN) <small>— 140–160</small></label>' + say('b-metaAciklamaEN', b.metaAciklamaEN, 160) + '</div>' +
+      '</div><div class="desc" style="margin:0 0 6px;">Boş bırakılan meta başlık yerine "Başlık | Olivamore", meta açıklama yerine özet kullanılır.</div>' +
+      '<div class="blg-google"><div class="g-url"></div><div class="g-bas"></div><div class="g-acik"></div></div></details>';
+  }
+  // Yapıştırılan metni sadeleştir: Word/Docs biçimleri, renkler, yazı tipleri, betikler atılır; başlık/liste/kalın/link kalır
+  function blogSadelestir(html) {
+    var d = document.createElement('div'); d.innerHTML = html;
+    var izin = { P: 1, BR: 1, H2: 1, H3: 1, H4: 1, STRONG: 1, B: 1, EM: 1, I: 1, U: 1, UL: 1, OL: 1, LI: 1, A: 1, IMG: 1, BLOCKQUOTE: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1 };
+    (function gez(n) {
+      [].slice.call(n.childNodes).forEach(function (c) {
+        if (c.nodeType === 8) { c.remove(); return; }
+        if (c.nodeType !== 1) return;
+        gez(c);
+        var t = c.tagName;
+        if (t === 'H1') { var h = document.createElement('h2'); while (c.firstChild) h.appendChild(c.firstChild); c.replaceWith(h); return; }
+        if (/^(SCRIPT|STYLE|META|LINK|O:P|TITLE|XML)$/.test(t)) { c.remove(); return; }
+        if (!izin[t]) { while (c.firstChild) c.parentNode.insertBefore(c.firstChild, c); c.remove(); return; }
+        [].slice.call(c.attributes).forEach(function (a) { if (!((t === 'A' && a.name === 'href') || (t === 'IMG' && (a.name === 'src' || a.name === 'alt')))) c.removeAttribute(a.name); });
+        if (t === 'IMG' && /^data:/.test(c.getAttribute('src') || '')) c.remove(); // gömülü görsel yerine "Görsel ekle" kullanılmalı
+        if (t === 'A' && /^\s*javascript:/i.test(c.getAttribute('href') || '')) c.removeAttribute('href');
+      });
+    })(d);
+    return d.innerHTML.replace(/<p>\s*(<br>)?\s*<\/p>/g, '');
+  }
+  function blogEditorDurum(alan) {
+    var ed = alan.querySelector('.blg-ed'), txt = (ed.innerText || ed.textContent || '').trim(), k = txt ? txt.split(/\s+/).length : 0;
+    var h2 = ed.querySelectorAll('h2').length;
+    alan.querySelector('.blg-ed-bilgi').textContent = k ? (k + ' kelime · yaklaşık ' + Math.max(1, Math.round(k / 200)) + ' dk okuma · ' + h2 + ' ara başlık' + (h2 < 2 ? ' (ara başlık eklersen yazının yanında içindekiler listesi çıkar)' : '')) : 'Henüz metin yok — boş bırakılırsa yazının bu dili yayınlanmaz.';
+  }
+  function blogSeoGuncelle(d) {
+    d.querySelectorAll('[data-max]').forEach(function (i) { var n = i.value.length, m = +i.dataset.max, sm = i.nextElementSibling; sm.textContent = n + ' / ' + m; sm.style.color = n > m ? '#b54a3a' : 'var(--soft)'; });
+    var g = function (c) { var el = d.querySelector('.' + c); return el ? el.value.trim() : ''; };
+    var sl = g('b-slugTR'), bas = g('b-metaBaslikTR') || ((g('b-titleTR') || 'Başlık') + ' | Olivamore'), ac = g('b-metaAciklamaTR') || g('b-noteTR');
+    d.querySelector('.blg-google .g-url').textContent = 'olivamore.com › blog › ' + (sl || '…');
+    d.querySelector('.blg-google .g-bas').textContent = bas.length > 62 ? bas.slice(0, 60) + '…' : bas;
+    d.querySelector('.blg-google .g-acik').textContent = ac.length > 162 ? ac.slice(0, 158) + '…' : (ac || 'Meta açıklama ya da özet girilmedi.');
+  }
+  function blogHazirla() {
+    document.querySelectorAll('#blogs-list .item').forEach(function (d) {
+      d.querySelectorAll('.blg-ed-alan').forEach(blogEditorDurum); blogSeoGuncelle(d);
+    });
+  }
   function renderBlogs() {
     document.getElementById('blogs-list').innerHTML = C.blogs.map(blogItem).join('');
+    blogHazirla();
     refreshStats();
   }
   document.getElementById('blogs-list').addEventListener('click', function (e) {
@@ -1730,9 +1820,74 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       if (confirm('Bu yazı silinecek. Emin misin?')) { C.blogs.splice(+d.dataset.idx, 1); syncBlogsFromDOM(); renderBlogs(); dirty(); }
     }
   });
+  (function () {
+    var host = document.getElementById('blogs-list');
+    var bugun = function () { return new Date().toISOString().slice(0, 10); };
+    host.addEventListener('mousedown', function (e) { if (e.target.closest('.blg-ed-btn')) e.preventDefault(); }); // seçim kaybolmasın
+    host.addEventListener('click', function (e) {
+      var btn = e.target.closest('.blg-ed-btn');
+      if (btn) {
+        var alan = btn.closest('.blg-ed-alan'), ed = alan.querySelector('.blg-ed'), ta = alan.querySelector('.blg-ed-html'), k = btn.dataset.k;
+        if (k === 'html') {
+          var acik = ta.style.display !== 'none';
+          if (acik) { ed.innerHTML = blogSadelestir(ta.value); ta.style.display = 'none'; ed.style.display = ''; btn.classList.remove('on'); }
+          else { ta.value = ed.innerHTML.replace(/(<\/(p|h2|h3|h4|ul|ol|blockquote|table)>)/g, '$1\n'); ta.style.display = ''; ed.style.display = 'none'; btn.classList.add('on'); }
+          blogEditorDurum(alan); dirty(); return;
+        }
+        if (ta.style.display !== 'none') return;
+        ed.focus();
+        if (k === 'h2' || k === 'h3' || k === 'p') document.execCommand('formatBlock', false, k);
+        else if (k === 'quote') document.execCommand('formatBlock', false, 'blockquote');
+        else if (k === 'bold' || k === 'italic') document.execCommand(k);
+        else if (k === 'ul') document.execCommand('insertUnorderedList');
+        else if (k === 'ol') document.execCommand('insertOrderedList');
+        else if (k === 'temizle') { document.execCommand('removeFormat'); document.execCommand('formatBlock', false, 'p'); }
+        else if (k === 'link') { var u = prompt('Bağlantı adresi (https://… veya site içi: koleksiyon.html):', 'https://'); if (u && !/^\s*javascript:/i.test(u)) document.execCommand('createLink', false, u.trim()); }
+        else if (k === 'img') { alan.querySelector('.blg-ed-dosya').click(); }
+        blogEditorDurum(alan); dirty(); return;
+      }
+      var su = e.target.closest('.blg-slug-uret');
+      if (su) {
+        var d = su.closest('.item'), dil = su.dataset.dil, src = d.querySelector('.b-title' + dil).value;
+        d.querySelector('.b-slug' + dil).value = blogSlugYap(src); blogSeoGuncelle(d); dirty();
+      }
+    });
+    host.addEventListener('change', function (e) {
+      if (!e.target.classList.contains('blg-ed-dosya') || !e.target.files || !e.target.files[0]) return;
+      var f = e.target.files[0], alan = e.target.closest('.blg-ed-alan'), ed = alan.querySelector('.blg-ed'), sel = window.getSelection(), aralik = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      e.target.value = '';
+      resizeImage(f, function (veri) {
+        fetch('/api/admin/gorsel-yukle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ad: 'blog-' + blogSlugYap(f.name.replace(/\.[a-z0-9]+$/i, '')) + '-' + Date.now().toString(36), veri: veri }) })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (!j.yol) { alert(j.hata || 'Görsel yüklenemedi.'); return; }
+            var alt = prompt('Görselin kısa açıklaması (görme engelliler ve Google için):', '') || '';
+            ed.focus(); if (aralik && ed.contains(aralik.startContainer)) { sel.removeAllRanges(); sel.addRange(aralik); }
+            document.execCommand('insertHTML', false, '<p><img src="' + j.yol + '" alt="' + alt.replace(/"/g, '') + '"></p>');
+            if (IMAGES.indexOf(j.yol) < 0) IMAGES.push(j.yol);
+            blogEditorDurum(alan); dirty();
+          }).catch(function () { alert('Görsel yüklenemedi (bağlantı).'); });
+      });
+    });
+    host.addEventListener('paste', function (e) {
+      var ed = e.target.closest && e.target.closest('.blg-ed'); if (!ed) return;
+      e.preventDefault();
+      var dt = e.clipboardData, h = dt.getData('text/html'), t = dt.getData('text/plain');
+      var temiz = h ? blogSadelestir(h) : t.split(/\n{2,}/).map(function (p) { return '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>'; }).join('');
+      document.execCommand('insertHTML', false, temiz);
+      blogEditorDurum(ed.closest('.blg-ed-alan')); dirty();
+    });
+    host.addEventListener('input', function (e) {
+      var d = e.target.closest('.item'); if (!d) return;
+      if (e.target.closest('.blg-ed')) blogEditorDurum(e.target.closest('.blg-ed-alan'));
+      if (e.target.classList.contains('b-slugTR') || e.target.classList.contains('b-slugEN')) { var c = e.target.selectionStart; e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'); e.target.setSelectionRange(c, c); }
+      blogSeoGuncelle(d); dirty();
+    });
+    // Yeni yazının tarihini bugüne ayarla
+    window.blogBugun = bugun;
+  })();
   document.getElementById('btn-add-blog').addEventListener('click', function () {
     syncBlogsFromDOM();
-    C.blogs.push({ id: 'b' + Date.now(), section: 'rehber', tagTR: 'Rehber', tagEN: 'Guide', titleTR: 'Yeni Yazı', titleEN: 'New Post', noteTR: '', noteEN: '', img: 'assets/img/blog-hasat.jpg', href: '', visible: true });
+    C.blogs.push({ id: 'b' + Date.now(), section: 'rehber', tagTR: 'Rehber', tagEN: 'Guide', titleTR: 'Yeni Yazı', titleEN: 'New Post', noteTR: '', noteEN: '', img: 'assets/img/blog-hasat.jpg', href: '', visible: true, tarih: new Date().toISOString().slice(0, 10), slugTR: '', slugEN: '', icerikTR: '', icerikEN: '' });
     renderBlogs(); dirty();
     var items = document.querySelectorAll('#blogs-list .item');
     items[items.length - 1].open = true;
@@ -1749,6 +1904,29 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       var imgData = g('b-img-data'); var img = g('b-img');
       if (imgData) b.img = imgData; else if (img) b.img = img;
       b.visible = d.querySelector('.b-visible').checked;
+      // Yazı metni, adres ve meta alanları
+      ['TR', 'EN'].forEach(function (dil) {
+        var alan = d.querySelector('.blg-ed-alan[data-dil="' + dil + '"]'); if (!alan) return;
+        var ta = alan.querySelector('.blg-ed-html'), ed = alan.querySelector('.blg-ed');
+        var h = ta.style.display !== 'none' ? blogSadelestir(ta.value) : ed.innerHTML;
+        var tmp = document.createElement('div'); tmp.innerHTML = h;
+        h = (tmp.textContent || '').trim() || /<img/i.test(h) ? h : '';
+        if ((b['icerik' + dil] || '') !== h) b.guncelleme = new Date().toISOString().slice(0, 10);
+        b['icerik' + dil] = h;
+        b['slug' + dil] = blogSlugYap(g('b-slug' + dil) || '') || (h ? blogSlugYap(dil === 'TR' ? b.titleTR : b.titleEN) : '');
+        b['metaBaslik' + dil] = (g('b-metaBaslik' + dil) || '').trim();
+        b['metaAciklama' + dil] = (g('b-metaAciklama' + dil) || '').trim();
+      });
+      b.tarih = g('b-tarih') || b.tarih || (b.icerikTR || b.icerikEN ? new Date().toISOString().slice(0, 10) : '');
+    });
+    // Aynı adres iki yazıda olamaz: çakışanın sonuna -2, -3 eklenir
+    var kullanilan = {};
+    C.blogs.forEach(function (b) {
+      ['slugTR', 'slugEN'].forEach(function (k) {
+        if (!b[k]) return; var s = b[k], n = 2;
+        while (kullanilan[s] && kullanilan[s] !== b) s = b[k] + '-' + (n++);
+        b[k] = s; kullanilan[s] = b;
+      });
     });
   }
 

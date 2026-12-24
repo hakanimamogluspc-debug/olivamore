@@ -212,7 +212,8 @@ window.omMetaSatinDonus = function (no, imza) {
   // GitHub sunucusundaki uzantısız kanonik adresler.
   const cleanTR = baseStem === 'index' ? '/' : '/' + baseStem;
   const cleanEN = baseStem === 'index' ? '/en' : '/' + baseStem + '-en';
-  const other = pairedPages.has(baseStem) ? (EN ? cleanTR : cleanEN) : '';
+  // Blog yazısı sayfaları (sunucuda hazırlanır) karşı dildeki adresi window.OM_DIL_ESI ile bildirir
+  const other = typeof window.OM_DIL_ESI === 'string' ? window.OM_DIL_ESI : (pairedPages.has(baseStem) ? (EN ? cleanTR : cleanEN) : '');
 
   // Arama motorlarına dil eşlerini ve tercih edilen URL'yi açıkça bildir.
   if (pairedPages.has(baseStem)) {
@@ -1131,7 +1132,9 @@ window.omMetaSatinDonus = function (no, imza) {
     const title = EN ? b.titleEN : b.titleTR;
     const note = EN ? b.noteEN : b.noteTR;
     const tag = EN ? b.tagEN : b.tagTR;
-    const href = b.href ? P(b.href) : '#';
+    // Panelde içeriği yazılmış yazı /blog/<slug> adresinde açılır; eski sabit sayfalı yazılar kendi sayfasında
+    const sl = EN ? (b.icerikVarEN && b.slugEN) : (b.icerikVarTR && b.slugTR);
+    const href = sl ? '/blog/' + sl : (b.href ? P(b.href) : '#');
     return `<a class="blog-card" href="${href}"><div class="blog-thumb"><img src="${b.img}" alt="${title}"></div><div class="card-body"><span class="blog-tag">${tag}</span><h3>${title}</h3><p class="card-note">${note}</p></div></a>`;
   }
 

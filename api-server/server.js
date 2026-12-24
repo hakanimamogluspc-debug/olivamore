@@ -2368,12 +2368,120 @@ function urunSayfasiHazirla(en, id) {
   yerine(/(<small id="dp-birim"[^>]*>)<\/small>/, '\u0001' + h(birim) + '</small>');
   return s;
 }
+
+/* ---------- Blog yazıları (panel > Blog): /blog/<slug> adresinden sunucuda hazır sayfa ----------
+   Yazının içeriği, adresi (slug), meta başlığı ve meta açıklaması panelde TR/EN ayrı girilir.
+   Aynı adres hem TR hem EN slug'ı tanır: hangi dildeki slug eşleşirse sayfa o dilde açılır. */
+function blogSlug(v) {
+  return String(v || '').toLocaleLowerCase('tr-TR').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
+}
+// Panelde yazılan içerik HTML'i: izin verilen etiketler kalır, betik/olay/javascript: temizlenir
+function blogTemizle(html) {
+  let h = String(html || '');
+  h = h.replace(/<(script|style|iframe|object|embed|form|input|button|textarea|select|meta|link|base)[\s\S]*?(<\/\1>|\/?>)/gi, '');
+  h = h.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  h = h.replace(/\s(href|src)\s*=\s*("|')\s*(javascript|vbscript|data:text)[^"']*\2/gi, '');
+  h = h.replace(/\sstyle\s*=\s*("[^"]*"|'[^']*')/gi, '');
+  const izin = /^(p|br|h2|h3|h4|strong|b|em|i|u|ul|ol|li|a|img|blockquote|figure|figcaption|hr|table|thead|tbody|tr|th|td|span|div)$/i;
+  h = h.replace(/<\/?([a-z0-9]+)([^>]*)>/gi, (m, t) => izin.test(t) ? m : '');
+  // Dış linkler yeni sekmede ve güvenli açılsın
+  h = h.replace(/<a\s([^>]*href="https?:\/\/(?!olivamore\.)[^"]*"[^>]*)>/gi, (m, a) => /target=/.test(a) ? m : '<a ' + a + ' target="_blank" rel="noopener">');
+  return h.trim();
+}
+function blogBul(slug) {
+  const cfg = oku('cms.json', {});
+  const l = (cfg.blogs || []).filter(b => b && b.visible !== false);
+  for (const b of l) {
+    if (b.slugTR && b.slugTR === slug && String(b.icerikTR || '').trim()) return { b: b, en: false, hepsi: l };
+    if (b.slugEN && b.slugEN === slug && String(b.icerikEN || '').trim()) return { b: b, en: true, hepsi: l };
+  }
+  return null;
+}
+function blogSayfasi(bul) {
+  const b = bul.b, en = bul.en, site = 'https://' + SITE_AD();
+  const k = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const D = (a, z) => (en ? (b[a + 'EN'] || (z ? '' : b[a + 'TR'])) : b[a + 'TR']) || '';
+  const slug = en ? b.slugEN : b.slugTR, esSlug = en ? b.slugTR : b.slugEN, esVar = !!(esSlug && String((en ? b.icerikTR : b.icerikEN) || '').trim());
+  const url = site + '/blog/' + slug, esUrl = esVar ? site + '/blog/' + esSlug : '';
+  const baslik = D('title'), ozet = D('note'), etiket = D('tag');
+  const metaBaslik = D('metaBaslik', true) || (baslik + ' | Olivamore'), metaAciklama = D('metaAciklama', true) || ozet;
+  const img = /^https?:/.test(b.img || '') ? b.img : site + '/' + String(b.img || 'assets/img/blog-hasat.jpg').replace(/^\//, '');
+  let govde = blogTemizle(en ? b.icerikEN : b.icerikTR);
+  // Ara başlıklara kimlik ver → sağdaki "Bu yazıda" listesi
+  const toc = []; let n = 0;
+  govde = govde.replace(/<h2([^>]*)>([\s\S]*?)<\/h2>/gi, (m, a, ic) => { n++; const id = 'bolum-' + n; toc.push([id, ic.replace(/<[^>]+>/g, '').trim()]); return '<h2 id="' + id + '"' + a.replace(/\sid="[^"]*"/i, '') + '>' + ic + '</h2>'; });
+  const kelime = govde.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length, dk = Math.max(1, Math.round(kelime / 200));
+  const tarih = /^\d{4}-\d{2}-\d{2}/.test(b.tarih || '') ? b.tarih.slice(0, 10) : '';
+  const tarihYazi = tarih ? new Date(tarih + 'T12:00:00Z').toLocaleDateString(en ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const L = en ? { ana: 'Home', ogren: 'Learn', ogrenUrl: 'ogren-en.html', anaUrl: 'index-en.html', dk: dk + ' min read', toc: 'In this article', devam: 'Keep reading', ed: 'Olivamore Editorial · source standard', edUrl: 'kalite-en.html#editorial-standard' }
+    : { ana: 'Ana Sayfa', ogren: 'Öğren', ogrenUrl: 'ogren.html', anaUrl: 'index.html', dk: dk + ' dk okuma', toc: 'Bu yazıda', devam: 'Okumaya devam et', ed: 'Olivamore Editoryal · kaynak standardı', edUrl: 'kalite.html#editorial-standard' };
+  const ilgili = bul.hepsi.filter(x => x !== b).slice(0, 12).map(x => {
+    const xs = en ? x.slugEN : x.slugTR, xi = en ? x.icerikEN : x.icerikTR;
+    const href = xs && String(xi || '').trim() ? '/blog/' + xs : (x.href ? (en ? String(x.href).replace(/\.html$/, '-en.html') : x.href) : '');
+    if (!href) return '';
+    const t = en ? (x.titleEN || x.titleTR) : x.titleTR, no = en ? (x.noteEN || x.noteTR) : x.noteTR, tg = en ? (x.tagEN || x.tagTR) : x.tagTR;
+    return '<a class="blog-card" href="' + k(href) + '"><div class="blog-thumb"><img src="' + k(x.img || '') + '" alt="' + k(t) + '" loading="lazy"></div><div class="card-body"><span class="blog-tag">' + k(tg) + '</span><h3>' + k(t) + '</h3><p class="card-note">' + k(no) + '</p></div></a>';
+  }).filter(Boolean).slice(0, 3).join('');
+  const ld = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'BlogPosting', headline: baslik, description: metaAciklama, image: [img], datePublished: tarih || undefined, dateModified: (b.guncelleme || tarih || '').slice(0, 10) || undefined, inLanguage: en ? 'en' : 'tr',
+      author: { '@type': 'Organization', name: en ? 'Olivamore Editorial' : 'Olivamore Editoryal', url: site + '/' + L.edUrl }, publisher: { '@type': 'Organization', name: 'Olivamore', url: site + '/' }, mainEntityOfPage: url },
+    { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: L.ana, item: site + '/' + (en ? 'en' : '') }, { '@type': 'ListItem', position: 2, name: L.ogren, item: site + '/' + L.ogrenUrl.replace('.html', '') }, { '@type': 'ListItem', position: 3, name: baslik, item: url }] }
+  ] };
+  return '<!DOCTYPE html><html lang="' + (en ? 'en' : 'tr') + '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+    '<base href="/">' + // site içi göreli linkler (koleksiyon.html vb.) /blog/ altında da doğru çalışsın
+    '<title>' + k(metaBaslik) + '</title><meta name="description" content="' + k(metaAciklama) + '">' +
+    '<link rel="canonical" href="' + url + '">' +
+    '<link rel="alternate" hreflang="' + (en ? 'en' : 'tr') + '" href="' + url + '">' + (esVar ? '<link rel="alternate" hreflang="' + (en ? 'tr' : 'en') + '" href="' + esUrl + '">' : '') +
+    '<link rel="alternate" hreflang="x-default" href="' + (en && esVar ? esUrl : url) + '">' +
+    '<meta property="og:type" content="article"><meta property="og:site_name" content="Olivamore"><meta property="og:locale" content="' + (en ? 'en_GB' : 'tr_TR') + '">' +
+    '<meta property="og:title" content="' + k(metaBaslik) + '"><meta property="og:description" content="' + k(metaAciklama) + '"><meta property="og:image" content="' + k(img) + '"><meta property="og:url" content="' + url + '">' +
+    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + k(metaBaslik) + '"><meta name="twitter:description" content="' + k(metaAciklama) + '"><meta name="twitter:image" content="' + k(img) + '">' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300&display=swap" rel="stylesheet">' +
+    '<link rel="stylesheet" href="/assets/style.css"><script>window.OM_DIL_ESI=' + JSON.stringify(esVar ? '/blog/' + esSlug : '') + ';</script><script src="/assets/site.js" defer></script>' +
+    '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>' +
+    '</head><body data-page="ogren"' + (en ? ' data-lang="en"' : '') + '><div id="om-header"></div>' +
+    '<header class="editorial-hero"><div class="container editorial-hero-inner">' +
+    '<nav class="breadcrumb" aria-label="' + (en ? 'Breadcrumb' : 'Sayfa yolu') + '"><a href="' + L.anaUrl + '">' + L.ana + '</a><span class="sep">›</span><a href="' + L.ogrenUrl + '">' + L.ogren + '</a><span class="sep">›</span>' + k(etiket) + '</nav>' +
+    (etiket ? '<div class="kicker">' + k(etiket) + '</div>' : '') + '<h1>' + k(baslik) + '</h1>' + (ozet ? '<p class="lead">' + k(ozet) + '</p>' : '') +
+    '<div class="editorial-meta"><a href="' + L.edUrl + '">' + L.ed + '</a>' + (tarihYazi ? '<span>' + k(tarihYazi) + '</span>' : '') + '<span>' + L.dk + '</span></div>' +
+    (b.img ? '<img class="editorial-cover" src="' + k(b.img) + '" alt="' + k(baslik) + '" width="750" height="400">' : '') +
+    '</div></header>' +
+    '<main class="container editorial-layout"><article class="article-body editorial-copy">' + govde + '</article>' +
+    (toc.length > 1 ? '<aside class="editorial-aside"><div class="editorial-toc"><span class="kicker">' + L.toc + '</span><ol>' + toc.map(t => '<li><a href="/blog/' + k(slug) + '#' + t[0] + '">' + k(t[1]) + '</a></li>').join('') + '</ol></div></aside>' : '') +
+    '</main>' +
+    (ilgili ? '<section class="block tight editorial-related"><div class="container"><div class="sec-head"><div class="kicker">' + (en ? 'From Olivamore' : 'Olivamore’dan') + '</div><h2>' + L.devam + '</h2></div><div class="blog-grid">' + ilgili + '</div></div></section>' : '') +
+    '<div id="om-footer"></div></body></html>';
+}
+function blogSitemap() {
+  const site = 'https://' + SITE_AD(), cfg = oku('cms.json', {});
+  const urls = [];
+  (cfg.blogs || []).filter(b => b && b.visible !== false).forEach(b => {
+    const gun = String(b.guncelleme || b.tarih || '').slice(0, 10);
+    [['slugTR', 'icerikTR'], ['slugEN', 'icerikEN']].forEach(([sl, ic]) => {
+      if (b[sl] && String(b[ic] || '').trim()) urls.push('<url><loc>' + site + '/blog/' + b[sl] + '</loc>' + (/^\d{4}-\d{2}-\d{2}$/.test(gun) ? '<lastmod>' + gun + '</lastmod>' : '') + '</url>');
+    });
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.join('\n') + '\n</urlset>\n';
+}
 /* ---------- sunucu ---------- */
 const sunucu = http.createServer(async (req, res) => {
   const yol = (req.url || '').split('?')[0];
 
   try {
     /* ---- halka açık ---- */
+    if (req.method === 'GET' && yol.indexOf('/blog/') === 0) {
+      const slug = decodeURIComponent(yol.slice(6)).replace(/\/+$/, '').toLowerCase();
+      if (slug === 'sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(blogSitemap()); }
+      const bul = /^[a-z0-9-]{1,90}$/.test(slug) ? blogBul(slug) : null;
+      if (!bul) {
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end('<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><base href="/"><title>Yazı bulunamadı | Olivamore</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/assets/style.css"><script src="/assets/site.js" defer></script></head><body data-page="ogren"><div id="om-header"></div><section class="block"><div class="container" style="text-align:center;padding:80px 0;"><h1>Yazı bulunamadı</h1><p><a href="ogren.html">Tüm yazılar →</a></p></div></section><div id="om-footer"></div></body></html>');
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(blogSayfasi(bul));
+    }
     if (req.method === 'GET' && (yol === '/p' || yol === '/p-en')) {
       const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '').slice(0, 60);
       const html = urunSayfasiHazirla(yol === '/p-en', id);
@@ -2387,7 +2495,9 @@ const sunucu = http.createServer(async (req, res) => {
         const st = fs.statSync(dosya('cms.json'));
         if (!cmsOnbellek || cmsOnbellek.mtime !== st.mtimeMs || cmsOnbellek.boyut !== st.size || Date.now() - (cmsOnbellek.zaman || 0) > 60000) {
           const acik = Object.assign({}, oku('cms.json', {}));
-          delete acik.coupons; delete acik.epostaSablonlari; delete acik.epostaSablon; delete acik.siparisKarti; // gizli: kupon kodları panelde kalır
+          delete acik.coupons; delete acik.epostaSablonlari; delete acik.epostaSablon; delete acik.siparisKarti;
+          // Blog yazı metinleri config'i şişirmesin: sitede kart için yalnız 'içerik var mı' bilgisi gider
+          acik.blogs = (acik.blogs || []).map(b => { const y = Object.assign({}, b); y.icerikVarTR = !!String(b.icerikTR || '').trim(); y.icerikVarEN = !!String(b.icerikEN || '').trim(); delete y.icerikTR; delete y.icerikEN; return y; }); // gizli: kupon kodları panelde kalır
           acik.indirimKampanyalari = (acik.indirimKampanyalari || []).filter(k => k && k.aktif !== false && (!k.bitis || kampanyaAktifMi(Object.assign({}, k, { baslangic: '' }))))
             .map(k => Object.assign({}, k, { rozetMetni: kampanyaRozetMetni(k, false), rozetMetniEN: kampanyaRozetMetni(k, true) }));
           cmsOnbellek = { mtime: st.mtimeMs, boyut: st.size, govde: JSON.stringify(acik), zaman: Date.now() };
