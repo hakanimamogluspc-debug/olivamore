@@ -77,6 +77,35 @@
   });
 </script>
 
+<!-- TANITIM FİLMİ: yalnız kapak görseli yüklenir (~26–55 KB); video tıklanınca iner, sayfayı yavaşlatmaz -->
+<section class="block tight" id="sec-film">
+  <div class="container">
+    <div class="sec-head center"><div class="kicker">Our film</div><h2>From the grove to the bottle in one minute</h2><p class="lead">Ayvalık’s groves, the harvest, our own factory and the first golden drops of the season.</p></div>
+    <button type="button" class="om-film" id="om-film" aria-label="Watch the film (1 min)">
+      <img src="assets/video/olivamore-tanitim-kapak-1280.webp" srcset="assets/video/olivamore-tanitim-kapak-640.webp 640w, assets/video/olivamore-tanitim-kapak-1280.webp 1280w" sizes="(max-width: 900px) 100vw, 1100px" alt="A hand holding green olives on the branch" width="1280" height="720" loading="lazy" decoding="async">
+      <span class="om-film-oynat" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
+      <span class="om-film-yazi">Watch the film · 1 min</span>
+    </button>
+  </div>
+</section>
+<script>
+(function () {
+  var k = document.getElementById('om-film'); if (!k) return;
+  k.addEventListener('click', function () {
+    // Ekrana göre tek dosya: geniş ekranda 1080p (~21 MB), telefonda 720p (~11 MB). İndirme bitmeden oynamaya başlar.
+    var genis = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) >= 1800 && window.innerWidth >= 900;
+    var v = document.createElement('video');
+    v.className = 'om-film-video'; v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    v.poster = 'assets/video/olivamore-tanitim-kapak-1280.webp';
+    v.src = 'assets/video/olivamore-tanitim-' + (genis ? '1080' : '720') + '.mp4';
+    var kap = document.createElement('div'); kap.className = 'om-film om-film-acik'; kap.appendChild(v);
+    k.replaceWith(kap);
+    var p = v.play(); if (p && p.catch) p.catch(function () {});
+    try { if (window.omIz) window.omIz('film_izle', { u: 'tanitim' }); } catch (e) {}
+  });
+})();
+</script>
+
 <!-- RECIPE ASSISTANT PROMO -->
 <section class="block tight" style="padding-bottom:0;" id="sec-tarif-promo">
   <div class="container split">

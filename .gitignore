@@ -32,4 +32,4 @@ yazi-tipleri/
 *.ttc
 
 # Video dosyaları (panelden yüklenir; repoya girmez)
-video/
+/video/
