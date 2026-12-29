@@ -102,6 +102,7 @@
     v.src = 'assets/video/olivamore-tanitim-' + (genis ? '1080' : '720') + '.mp4';
     var kap = document.createElement('div'); kap.className = 'om-film om-film-acik'; kap.appendChild(v);
     k.replaceWith(kap);
+    try { kap.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
     var p = v.play(); if (p && p.catch) p.catch(function () {});
     try { if (window.omIz) window.omIz('film_izle', { u: 'tanitim' }); } catch (e) {}
   });
