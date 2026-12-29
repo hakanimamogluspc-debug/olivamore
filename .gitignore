@@ -30,3 +30,6 @@ belge-gorselleri/
 # Lisanslı yazı tipleri (repoya girmez; panelden sunucuya yüklenir)
 yazi-tipleri/
 *.ttc
+
+# Video dosyaları (panelden yüklenir; repoya girmez)
+video/

@@ -1628,7 +1628,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
   document.getElementById('products-list').addEventListener('click', function (e) {
     if (e.target.classList.contains('p-del')) {
       var d = e.target.closest('.item');
-      if (confirm('Bu ürün silinecek. Emin misin?')) { C.products.splice(+d.dataset.idx, 1); syncProductsFromDOM(); renderProducts(); dirty(); }
+      if (confirm('Bu ürün silinecek ve siteden hemen kaldırılacak. Emin misin?')) { syncProductsFromDOM(); C.products.splice(+d.dataset.idx, 1); renderProducts(); dirty(); document.getElementById('btn-save').click(); /* silme hemen yayına alınır */ }
     }
   });
 
@@ -1819,7 +1819,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
   document.getElementById('blogs-list').addEventListener('click', function (e) {
     if (e.target.classList.contains('b-del')) {
       var d = e.target.closest('.item');
-      if (confirm('Bu yazı silinecek. Emin misin?')) { C.blogs.splice(+d.dataset.idx, 1); syncBlogsFromDOM(); renderBlogs(); dirty(); }
+      if (confirm('Bu yazı silinecek ve siteden hemen kaldırılacak. Emin misin?')) { syncBlogsFromDOM(); C.blogs.splice(+d.dataset.idx, 1); renderBlogs(); dirty(); document.getElementById('btn-save').click(); /* silme hemen yayına alınır */ }
     }
   });
   (function () {
@@ -2285,7 +2285,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
   document.getElementById('batches-list').addEventListener('click', function (e) {
     if (e.target.classList.contains('bt-del')) {
       var d = e.target.closest('.item');
-      if (confirm('Bu parti silinecek. Emin misin?')) { C.batches.splice(+d.dataset.idx, 1); syncBatchesFromDOM(); renderBatches(); dirty(); }
+      if (confirm('Bu parti silinecek. Emin misin?')) { syncBatchesFromDOM(); C.batches.splice(+d.dataset.idx, 1); renderBatches(); dirty(); }
     }
   });
   document.getElementById('btn-add-batch').addEventListener('click', function () {
