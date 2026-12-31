@@ -715,7 +715,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
         </div>
         <div class="panel" id="hs-panel">
           <h2>HTML e-posta şablonları</h2>
-          <div class="desc">Hazır tasarlanmış kampanya e-postaları (ör. 3 Al 2 Öde). Yüklediğin şablon hemen kaydedilir ("Kaydet ve Yayınla" gerekmez) ve Kampanya Gönder ekranında seçilebilir. Şablonda abonelikten çıkma linki için <code>{{CIKIS_LINKI}}</code> bulunmalı; görseller https:// linkiyle verilmeli.</div>
+          <div class="desc">Hazır tasarlanmış kampanya e-postaları (ör. 3 Al 2 Öde). Yüklediğin şablon hemen kaydedilir ("Kaydet ve Yayınla" gerekmez) ve Kampanya Gönder ekranında seçilebilir. Şablonda abonelikten çıkma linki için <code>{{CIKIS_LINKI}}</code> bulunmalı. Koda gömülü (base64) görseller kaydederken otomatik olarak sunucuya alınır ve linke çevrilir.</div>
           <div class="grid2">
             <div class="field"><label>Şablon adı</label><input type="text" id="hs-ad" maxlength="120" placeholder="Örn: 3 Al 2 Öde · Aralık 2026"></div>
             <div class="field"><label>E-posta konusu</label><input type="text" id="hs-konu" maxlength="200" placeholder="Dosyadaki başlıktan otomatik dolar"></div>
@@ -3543,7 +3543,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     });
     document.getElementById('mk-html-dosya').addEventListener('change', function () {
       var f = this.files && this.files[0]; if (!f) return;
-      if (f.size > 400 * 1024) { alert('HTML dosyası en fazla 400 KB olabilir. Görselleri dosyaya gömme, https:// linkiyle ver.'); this.value = ''; return; }
+      if (f.size > 20 * 1024 * 1024) { alert('HTML dosyası en fazla 20 MB olabilir.'); this.value = ''; return; }
       var rd = new FileReader();
       rd.onload = function () { mkHtmlYukle(String(rd.result || ''), f.name, '', true); document.getElementById('mk-html-sec').value = ''; };
       rd.readAsText(f, 'utf-8'); this.value = '';
@@ -3607,7 +3607,7 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     var p = document.getElementById('hs-panel'); if (!p) return;
     document.getElementById('hs-dosya').addEventListener('change', function () {
       var f = this.files && this.files[0]; if (!f) return;
-      if (f.size > 400 * 1024) { alert('HTML dosyası en fazla 400 KB olabilir.'); this.value = ''; return; }
+      if (f.size > 20 * 1024 * 1024) { alert('HTML dosyası en fazla 20 MB olabilir.'); this.value = ''; return; }
       var rd = new FileReader();
       rd.onload = function () {
         HS_DOSYA = String(rd.result || '');
@@ -3624,8 +3624,8 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
       if (!HS_DOSYA) { durum.textContent = 'Önce bir HTML dosyası seç.'; return; }
       if (!ad) { durum.textContent = 'Şablona bir ad ver.'; return; }
       durum.textContent = 'Kaydediliyor…';
-      hsKaydet({ ad: ad, konu: konu, html: HS_DOSYA }, function () {
-        durum.textContent = 'Kaydedildi ✓'; HS_DOSYA = '';
+      hsKaydet({ ad: ad, konu: konu, html: HS_DOSYA }, function (j) {
+        durum.textContent = 'Kaydedildi ✓' + (j && j.gorsel ? ' · ' + j.gorsel + ' gömülü görsel sunucuya alındı, şablon ' + j.boyutKB + ' KB' : ''); HS_DOSYA = '';
         document.getElementById('hs-ad').value = ''; document.getElementById('hs-konu').value = ''; document.getElementById('hs-dosya-ad').textContent = 'Dosya seçilmedi';
         hsListe();
       });
@@ -3684,13 +3684,13 @@ if (!localStorage.getItem('om-admin-jeton')) { document.documentElement.style.vi
     var mkB = document.getElementById('mk-kod-yukle');
     if (mkB) mkB.addEventListener('click', function () {
       var k = document.getElementById('mk-kod').value.trim(); if (!k) { alert('Önce HTML kodunu yapıştır.'); return; }
-      if (k.length > 400 * 1024) { alert('HTML en fazla 400 KB olabilir.'); return; }
+      if (k.length > 20 * 1024 * 1024) { alert('HTML en fazla 20 MB olabilir.'); return; }
       mkHtmlYukle(k, 'Yapıştırılan kod', '', true); document.getElementById('mk-html-sec').value = '';
     });
     var hsB = document.getElementById('hs-kod-yukle');
     if (hsB) hsB.addEventListener('click', function () {
       var k = document.getElementById('hs-kod').value.trim(); if (!k) { alert('Önce HTML kodunu yapıştır.'); return; }
-      if (k.length > 400 * 1024) { alert('HTML en fazla 400 KB olabilir.'); return; }
+      if (k.length > 20 * 1024 * 1024) { alert('HTML en fazla 20 MB olabilir.'); return; }
       HS_DOSYA = k;
       document.getElementById('hs-dosya-ad').textContent = 'Yapıştırılan kod · ' + Math.round(k.length / 1024) + ' KB' + (k.indexOf('{{CIKIS_LINKI}}') < 0 ? ' · ⚠ {{CIKIS_LINKI}} yok' : ' · çıkış linki ✓');
       var t = k.match(/<title>([^<]*)<\/title>/i);

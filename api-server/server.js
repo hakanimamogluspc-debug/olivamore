@@ -58,6 +58,28 @@ function gorselDosyala(v, dizin) {
     return 'assets/img/' + ad;
   } catch (e) { console.error('[gorsel]', e.message); return v; }
 }
+
+/* HTML e-postaya gömülü (base64) görselleri dosyaya çıkarır ve https:// linkiyle değiştirir.
+   Gmail/Outlook gömülü görselleri çoğunlukla göstermez; ayrıca şablon boyutu küçülür. */
+function htmlGorselleriAyikla(html) {
+  let adet = 0;
+  const dizin = path.join(WEB_KOK, 'assets', 'img', 'eposta');
+  const out = String(html || '').replace(/data:image\/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=\s]+?)(?=["')\s>]|&quot;)/gi, (tam, tur, b64) => {
+    try {
+      const buf = Buffer.from(b64.replace(/\s+/g, ''), 'base64');
+      if (buf.length < 50) return tam;
+      if (buf.length > 5 * 1024 * 1024) throw new Error('görsel 5 MB üstü');
+      const uz = tur.toLowerCase() === 'jpeg' ? 'jpg' : tur.toLowerCase();
+      const ad = 'e-' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '.' + uz;
+      if (!fs.existsSync(dizin)) fs.mkdirSync(dizin, { recursive: true });
+      const yolu = path.join(dizin, ad);
+      if (!fs.existsSync(yolu)) fs.writeFileSync(yolu, buf);
+      adet++;
+      return 'https://olivamore.com/assets/img/eposta/' + ad;
+    } catch (e) { console.error('[eposta-gorsel]', e.message); return tam; }
+  });
+  return { html: out, adet: adet };
+}
 /* ---------- yanıt yardımcıları ---------- */
 function json(res, kod, veri) {
   const g = JSON.stringify(veri);
@@ -4101,12 +4123,13 @@ const sunucu = http.createServer(async (req, res) => {
       return x ? json(res, 200, x) : json(res, 404, { hata: 'Şablon bulunamadı.' });
     }
     if (req.method === 'POST' && yol === '/api/admin/html-sablon') {
-      const g = await govde(req, 2);
+      const g = await govde(req, 25);
       const ad = temiz(g.ad, 120), konu = temiz(g.konu, 200);
       let html = typeof g.html === 'string' ? g.html.trim() : '';
       if (!ad) return json(res, 400, { hata: 'Şablona bir ad ver.' });
+      const ayik = htmlGorselleriAyikla(html); html = ayik.html;
       if (!html || !/<html|<table|<body/i.test(html)) return json(res, 400, { hata: 'Geçerli bir HTML e-posta dosyası seç.' });
-      if (html.length > 400000) return json(res, 400, { hata: 'HTML şablon en fazla 400 KB olabilir (görseller https:// linkiyle verilmeli, gömülmemeli).' });
+      if (html.length > 400000) return json(res, 400, { hata: 'Görseller ayrıldıktan sonra bile HTML 400 KB üstünde. Kod çok uzun; tasarımı sadeleştir.' });
       if (html.indexOf('{{CIKIS_LINKI}}') < 0) return json(res, 400, { hata: 'Şablonda {{CIKIS_LINKI}} yok. Abonelikten çıkma linki olmayan şablon kaydedilemez.' });
       html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
       const liste = oku('html-sablonlar.json', []);
@@ -4114,7 +4137,7 @@ const sunucu = http.createServer(async (req, res) => {
       if (!x) { if (liste.length >= 50) return json(res, 400, { hata: 'En fazla 50 HTML şablon tutulabilir; eskilerden birini sil.' }); x = { id: 'h' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex') }; liste.unshift(x); }
       Object.assign(x, { ad: ad, konu: konu, html: html, tarih: new Date().toISOString() });
       yaz('html-sablonlar.json', liste);
-      return json(res, 200, { tamam: true, id: x.id });
+      return json(res, 200, { tamam: true, id: x.id, gorsel: ayik.adet, boyutKB: Math.round(html.length / 1024) });
     }
     if (req.method === 'POST' && yol === '/api/admin/html-sablon-sil') {
       const g = await govde(req, 1);
@@ -4123,9 +4146,10 @@ const sunucu = http.createServer(async (req, res) => {
       return json(res, 200, { tamam: true });
     }
     if (req.method === 'POST' && yol === '/api/admin/kampanya') {
-      const g = await govde(req, 2);
+      const g = await govde(req, 25);
       const konu = temiz(g.konu, 200);
       let html = typeof g.html === 'string' ? g.html.trim() : '';
+      if (html) html = htmlGorselleriAyikla(html).html;
       const metin = html ? '' : temiz(g.metin, 20000);
       if (!konu || (!metin && !html)) return json(res, 400, { hata: 'Konu ve metin (veya HTML şablon) zorunlu.' });
       if (html) {
